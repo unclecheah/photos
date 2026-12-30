@@ -5,7 +5,7 @@ The public Viewer browses a photo and video collection. Photo Manager builds and
 ## Working agreement
 
 - Ask before making changes. Ask specific questions about material gaps or conflicting requirements. Carry forward decisions the user has already made.
-- Follow [ROADMAP.md](ROADMAP.md). Stages 1–3 are approved. Stage 4 is implemented and awaiting review. Stop for review after each stage and wait for explicit approval before advancing.
+- Follow [ROADMAP.md](ROADMAP.md). Stages 1–4 are approved. Stage 5 is implemented and awaiting review. Stop for review after each stage and wait for explicit approval before advancing.
 - Keep [MAP.md](MAP.md) current as files and responsibilities change. Distinguish planned components from existing ones.
 - Use [DESIGN.md](DESIGN.md) for interactions and visual details. Use [ARCHITECTURE.md](ARCHITECTURE.md) for paths, settings, media handling and deployment.
 - Keep components small and reusable. Use classes for maintainability, tabs for indentation and async/await in preference to promise chains.
@@ -23,6 +23,7 @@ The public Viewer browses a photo and video collection. Photo Manager builds and
 - Copy the WaitOverlay class and stylesheet from `misc/` into a reusable Vite component. Keep the supplied `uc-marble-sm.png` replaceable at runtime for the header and spinner. Never import from `misc/` in the running applications.
 - Prefer slightly rounded rectangles. Animate screen and modal changes, respect reduced motion and reserve WaitOverlay for blocking waits.
 - Open media above the header. Support overlay arrows, keyboard, swipes, zoom, panning and automatic video playback. Preload adjacent photos. Stay in the current folder and restore scroll position on return.
+- Dim the gallery using the configured overlay factor. Use solid black in fullscreen. Fit media without automatic upscaling and keep manual photo zoom available.
 - Enable direct links and wraparound by default. Make both configurable. Omit slideshow, download and EXIF controls.
 
 ## Photo Manager

@@ -5,7 +5,15 @@ export async function loadSettings() {
 	if (!response.ok) throw new Error('Check that the public viewer.json file is available.');
 
 	const config = await response.json();
+	return validateSettings(config);
+}
+
+export function validateSettings(config) {
 	const { branding, layout, defaultTheme, themes } = config;
+	const dim = config.overlay?.dimFactor;
+	if (!Number.isFinite(dim) || dim < 0 || dim > 1) {
+		throw new Error('Set overlay.dimFactor to a number from 0 to 1 in viewer.json.');
+	}
 	for (const name of ['directFolderLinks', 'directMediaLinks', 'wraparound']) {
 		if (typeof config.navigation?.[name] !== 'boolean') {
 			throw new Error('Set navigation.' + name + ' to true or false in viewer.json.');

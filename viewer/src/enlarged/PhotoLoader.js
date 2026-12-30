@@ -1,3 +1,5 @@
+const imageUrl = item => item.type === 'video' ? item.thumbnail : item.url;
+
 export class PhotoLoader {
 	#wait;
 	#cache = new Map();
@@ -8,29 +10,34 @@ export class PhotoLoader {
 	}
 
 	#image(item, priority) {
-		let image = this.#cache.get(item.url);
+		const url = imageUrl(item);
+		let image = this.#cache.get(url);
 		if (!image) {
 			image = new Image();
 			image.alt = item.name;
 			image.fetchPriority = priority;
-			image.src = item.url;
-			this.#cache.set(item.url, image);
+			image.src = url;
+			this.#cache.set(url, image);
 		}
 		return image;
 	}
 
 	async load(item, adjacent) {
 		this.#cancel?.();
-		const keep = new Set([item, ...adjacent].map(entry => entry.url));
+		this.#cancel = null;
+		const keep = new Set([item, ...adjacent].map(imageUrl));
 		for (const [url, image] of this.#cache) {
 			if (!keep.has(url)) {
 				image.removeAttribute('src');
 				this.#cache.delete(url);
 			}
 		}
-		const image = this.#image(item, 'high');
-		image.alt = item.name;
+		// Only the active video element requests a stream. Its poster is already
+		// assigned by the player, so it doesn't need a blocking image decode.
+		const image = item.type === 'video' ? null : this.#image(item, 'high');
 		for (const neighbour of adjacent) this.#image(neighbour, 'low');
+		if (!image) return null;
+		image.alt = item.name;
 
 		let finish;
 		const delay = setTimeout(() => { finish = this.#wait.begin(); }, 200);

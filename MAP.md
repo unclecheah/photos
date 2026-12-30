@@ -1,14 +1,14 @@
 # Project map
 
-**Status** — Stage 4 Viewer, awaiting enlarged photo review. Stages 1–3 are approved. Mixed navigation, playback and Photo Manager remain planned.
+**Status** — Stage 5 Viewer, awaiting review. Stages 1–4 are approved. Photo Manager and deployment remain planned.
 
 ## Local review
 
 Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm and PHP CLI must be on the path. Run `npm --prefix viewer run dev` to start both the gallery and the public runtime file server. Stop with Ctrl+C.
 
 - [Gallery](http://localhost:5173/) opens the live root. With the sample data, follow Trips to [Japan](http://localhost:5173/?folder=Trips/Japan) and its four destinations. See [local media paths](ARCHITECTURE.md#local-media-paths) to browse other generated media.
-- [Review page](http://localhost:5173/review.html) opens a portrait and a panorama in 320px and 390px frames. It includes a three-second WaitOverlay demo and links for a single photo, folder errors, scrolling, slow loading, retry, 300 items and conditional headings. The sample links assume the seeded directory names.
-- Run `npm --prefix viewer test` for the layout, enlarged photos and PHP integration checks. Tests use temporary collections and loopback servers on automatically selected ports.
+- [Review page](http://localhost:5173/review.html) opens landscape and portrait videos in 320px and 390px frames. It includes a three-second WaitOverlay demo and links for single items, folder errors, scrolling, slow loading, retry, 300 items and conditional headings. The sample links assume the seeded directory names.
+- Run `npm --prefix viewer test` for the layout, enlarged photos, video playback and PHP integration checks. Tests use temporary collections and loopback servers on automatically selected ports.
 - Run `npm --prefix viewer run build` to regenerate only `viewer/dist/`. With the dev server stopped, run `npm --prefix viewer run preview` for the built gallery on port 4173. Both modes reserve port 8000 for PHP.
 
 ## Existing files
@@ -16,7 +16,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | Path | Purpose |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Working agreement and project requirements |
-| [HANDOVER.md](HANDOVER.md) | Stage 4 review checkpoint, local restart instructions and context for the next conversation |
+| [HANDOVER.md](HANDOVER.md) | Stage 5 review checkpoint, local restart instructions and context for the next conversation |
 | [ROADMAP.md](ROADMAP.md) | Eight stages and owner review checkpoints |
 | [MAP.md](MAP.md) | Current inventory and planned ownership of components |
 | [DESIGN.md](DESIGN.md) | Viewer and manager interactions, layout and acceptance checks |
@@ -34,10 +34,11 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | [viewer/index.html](viewer/index.html) and [viewer/src/viewer.css](viewer/src/viewer.css) | Gallery shell, sticky header, theme controls, minimum width and footer |
 | [viewer/src/main.js](viewer/src/main.js) and [settings.js](viewer/src/settings.js) | Startup, runtime configuration validation, delayed spinner and failure handling |
 | [viewer/src/ThemePicker.js](viewer/src/ThemePicker.js) | Theme previews, selection and local preference |
-| [FolderBrowser.js](viewer/src/navigation/FolderBrowser.js) and [routes.js](viewer/src/navigation/routes.js) | Live listings, history, independent folder and photo links, scroll restoration and overlay selection |
-| [PhotoViewer.js](viewer/src/enlarged/PhotoViewer.js) and [photo-viewer.css](viewer/src/enlarged/photo-viewer.css) | Native modal in index.html, dimmed gallery, black fullscreen backdrop, natural-size limits, controls, keyboard, focus restoration, fades and reduced motion |
+| [FolderBrowser.js](viewer/src/navigation/FolderBrowser.js) and [routes.js](viewer/src/navigation/routes.js) | Live listings, history, independent folder and media links, scroll restoration and overlay selection |
+| [MediaViewer.js](viewer/src/enlarged/MediaViewer.js) and [photo-viewer.css](viewer/src/enlarged/photo-viewer.css) | Native modal in index.html, mixed navigation, configurable dimming, black fullscreen backdrop, natural-size limits, keyboard controls, focus restoration, fades and reduced motion |
+| [VideoPlayer.js](viewer/src/enlarged/VideoPlayer.js) and [video-player.css](viewer/src/enlarged/video-player.css) | Inline playback, autoplay fallback, sound, seeking, replay, buffering and stream cleanup |
 | [PhotoGestures.js](viewer/src/enlarged/PhotoGestures.js) and [PhotoTransform.js](viewer/src/enlarged/PhotoTransform.js) | Pointer capture, swipe, double-tap, wheel, pinch, fitted dimensions, zoom and pan bounds |
-| [PhotoLoader.js](viewer/src/enlarged/PhotoLoader.js) and [sequence.js](viewer/src/enlarged/sequence.js) | Published images, adjacent preloads, stale results, delayed spinner, retry and wraparound boundaries |
+| [PhotoLoader.js](viewer/src/enlarged/PhotoLoader.js) and [sequence.js](viewer/src/enlarged/sequence.js) | Published images, adjacent photo and poster preloads, stale results, delayed spinner, retry and wraparound boundaries |
 | [Breadcrumbs.js](viewer/src/navigation/Breadcrumbs.js) | Responsive folder path, current name and overflow menu |
 | [scenarios.js](viewer/src/sample/scenarios.js) | Development-only delays, retry, large collection and heading checks using live listings |
 | [Gallery.js](viewer/src/gallery/Gallery.js) and [gallery.css](viewer/src/gallery/gallery.css) | Cards, labels, responsive positioning, scroll anchoring, video badges, placeholders and transitions |
@@ -45,6 +46,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | [ThumbnailLoader.js](viewer/src/gallery/ThumbnailLoader.js) | Viewport observation, bounded queue, decoding, retry and cleanup |
 | [layout.test.js](viewer/test/layout.test.js) | Node tests for geometry, ordering, counts and headings |
 | [enlarged.test.js](viewer/test/enlarged.test.js) | URL switches, navigation, zoom geometry, simulated touch input, preloads and failed requests |
+| [video.test.js](viewer/test/video.test.js) | Dimming limits, autoplay policies, cancellation, video posters, playback controls and cleanup |
 | [viewer/review.html](viewer/review.html) | Development-only navigation, layout, loading and spinner checks |
 | [WaitOverlay.js](shared/WaitOverlay/WaitOverlay.js) and [wait-overlay.css](shared/WaitOverlay/wait-overlay.css) | Reusable Vite component copied from the supplied reference with a runtime logo setter |
 | [viewer.json](photos.unclecheah.com/config/viewer.json) and [UC logo](photos.unclecheah.com/images/uc-marble-sm.png) | Public runtime files outside Vite output |
@@ -60,7 +62,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | [DirectoryReader.php](photos/DirectoryReader.php) | Live thumbnail traversal, pairing, dimensions, revisions, natural sorting, covers and totals |
 | [router.php](dev/router.php) and [LocalMedia.php](dev/LocalMedia.php) | Local PHP routing, settings, generated files, MIME types and single byte ranges |
 | `manager/config/manager.local.json` | Optional private, ignored [path settings](ARCHITECTURE.md#local-media-paths). Processing and deployment settings are planned. |
-| [seed.mjs](dev/seed.mjs), [WebP tiles](viewer/src/sample/tiles/) and [MP4 clips](dev/clips/) | Create the ignored `dev/sample-data/` collection on first local launch without private settings. The three silent one-second clips hold the matching train, koi and waterfall stills. |
+| [seed.mjs](dev/seed.mjs), [WebP tiles](viewer/src/sample/tiles/) and [MP4 clips](dev/clips/) | Create the ignored `dev/sample-data/` collection on first local launch without private settings. The 12-second train sample has a moving marker and quiet synthetic audio. Koi and waterfall are silent one-second stills. |
 | [listings.test.js](viewer/test/listings.test.js) | Integration tests for hosted and local PHP, generated file changes, navigation data, path boundaries and media requests |
 
 <details>

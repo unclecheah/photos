@@ -63,7 +63,7 @@ export class PhotoGestures {
 	}
 
 	#down(event) {
-		if (!this.#image || event.button !== 0 || this.#points.size >= 2) return;
+		if (event.button !== 0 || this.#points.size >= 2) return;
 		this.#stage.setPointerCapture(event.pointerId);
 		const point = this.#point(event);
 		this.#points.set(event.pointerId, point);
@@ -75,7 +75,7 @@ export class PhotoGestures {
 		if (!this.#points.has(event.pointerId)) return;
 		const before = gesture(this.#points.values());
 		this.#points.set(event.pointerId, this.#point(event));
-		if (this.#points.size === 1 && this.#transform.scale === 1) return;
+		if (!this.#image || (this.#points.size === 1 && this.#transform.scale === 1)) return;
 		const after = gesture(this.#points.values());
 		const ratio = before.distance ? after.distance / before.distance : 1;
 		this.#transform.move(this.#transform.scale * ratio, before.x, before.y, after.x, after.y);

@@ -2,7 +2,7 @@
 
 The public Viewer and local Photo Manager have separate Vite projects. They share selected UI source at build time and operate independently. The public site needs PHP and a filesystem. Media processing, the SQLite manifest and upload tools stay on the development computer.
 
-See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stages 1–4 implement the Viewer shell, public settings, layout, thumbnail loading, PHP listing service, directory navigation and enlarged photos. Playback, the manager and deployment remain planned.
+See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stages 1–5 implement the Viewer shell, public settings, layout, thumbnail loading, PHP listing service, directory navigation, enlarged photos and video playback. The manager and deployment remain planned.
 
 ## Configuration
 
@@ -10,7 +10,7 @@ The design uses **two settings files**. The Viewer reads branding, navigation, l
 
 | File | Read by | Contents |
 | --- | --- | --- |
-| `photos.unclecheah.com/config/viewer.json` | Public Viewer at runtime | Branding, logo URL, footer, layout dimensions, themes, default theme, direct folder and media links, wraparound and zoom |
+| `photos.unclecheah.com/config/viewer.json` | Public Viewer at runtime | Branding, logo URL, footer, layout dimensions, themes, default theme, direct folder and media links, wraparound, overlay dimming and zoom |
 | `manager/config/manager.local.json` | Local PHP manager, CLI and local development router | External media roots, local services, processing profiles, tool locations, upload connection, remote directories, website build and deployment options |
 
 - Define all themes together inside the public viewer file. The logo is an independent runtime image. Editing either does not require a Vite build.
@@ -41,7 +41,7 @@ The [PHP development server](https://www.php.net/manual/en/features.commandline.
 
 ### Local media paths
 
-Without a private settings file, Vite seeds `dev/sample-data/` once from the review assets. The two local directories hold WebP photos, silent MP4 stills and WebP thumbnails. Existing sample directories are left alone on restart. The sample, the seed script and the development router stay outside the Viewer build.
+Without a private settings file, Vite seeds `dev/sample-data/` once from the review assets. The two local directories hold WebP photos and thumbnails, a 12-second train MP4 with synthetic audio and two silent MP4 stills. Existing sample directories are left alone on restart. The sample, the seed script and the development router stay outside the Viewer build.
 
 To browse generated files elsewhere, create the ignored file `manager/config/manager.local.json` with absolute paths to separate output directories. For example, on Windows use forward slashes in JSON.
 
@@ -94,13 +94,15 @@ The public [GET endpoint](photos.unclecheah.com/api/list.php) accepts `/api/list
 
 The Viewer uses `?folder=Trips/Japan` for direct links. Set `navigation.directFolderLinks` to `false` in the public settings to ignore incoming folder links and keep folder names out of the address bar. History still works within the tab. The service and published media remain public.
 
-### Enlarged photos
+### Enlarged media
 
-The `media` query parameter carries the full relative published filename, for example `?media=Trips/Japan/3+Garden+lantern.webp`. The Viewer loads its containing folder and matches the name against the live listing. Only URLs returned for listed photos can be opened. A missing photo returns to the containing gallery with a message. A failed image request offers retry.
+The `media` query parameter carries the full relative published filename, for example `?media=Trips/Japan/4+Spring+train.mp4`. The Viewer loads its containing folder and matches the name against the live listing. Only listed media can be opened. A missing item returns to the containing gallery with a message. A failed media request offers retry.
 
-`navigation.directMediaLinks` and `navigation.wraparound` default to true. Disabling media links leaves the folder URL unchanged during viewing and ignores incoming media links. Folder links have a separate switch. Opening the overlay creates one history entry in a top-level tab. Switching photos replaces that entry. Embedded review frames replace their current entry to avoid navigating sibling frames.
+`navigation.directMediaLinks` and `navigation.wraparound` default to true. Disabling media links leaves the folder URL unchanged during viewing and ignores incoming media links. Folder links have a separate switch. Opening the overlay creates one history entry in a top-level tab. Switching items replaces that entry. Embedded review frames replace their current entry to avoid navigating sibling frames.
 
-The enlarged viewer requests the published image and keeps at most one adjacent photo on each side ready. A blocking wait uses WaitOverlay after 200ms. Zoom is relative to the initial fitted dimensions. The `zoom.max` and `zoom.step` multipliers default to 8 and 1.5 and must both exceed 1.
+Set `overlay.dimFactor` in [viewer.json](photos.unclecheah.com/config/viewer.json) to a number from 0 (transparent) to 1 (black). The default is 0.82. Reload to apply. Fullscreen always uses black. Both modes centre media and scale down only as needed. Manual photo zoom is relative to the initial fitted dimensions. The `zoom.max` and `zoom.step` multipliers default to 8 and 1.5 and must both exceed 1.
+
+The viewer preloads one neighbour on each side, using the published file for photos and the thumbnail for videos. A blocking photo wait uses WaitOverlay after 200ms. Only the active video requests a stream. Playback starts with sound, retries muted when permission is denied and offers Play if both attempts are blocked. Buffering shows a local indicator after 250ms. Switching items or closing the viewer stops playback, detaches listeners and releases the source.
 
 ### Pairing convention
 

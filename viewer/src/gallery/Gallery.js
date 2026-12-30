@@ -34,17 +34,14 @@ function albumCard(item) {
 function mediaCard(item) {
 	const tile = element('div', 'thumbnail media');
 	const image = new Image(item.width, item.height);
-	image.alt = item.type === 'photo' ? '' : item.name;
-	tile.append(image);
-	if (item.type === 'photo') {
-		const open = element(item.href ? 'a' : 'button', 'open-photo');
-		if (item.href) open.href = item.href;
-		open.dataset.photo = item.name;
-		open.setAttribute('aria-label', 'Open ' + item.name);
-		open.setAttribute('aria-haspopup', 'dialog');
-		tile.append(open);
-	} else {
-		tile.tabIndex = 0;
+	image.alt = '';
+	const open = element(item.href ? 'a' : 'button', 'open-media');
+	if (item.href) open.href = item.href;
+	open.dataset.media = item.name;
+	open.setAttribute('aria-label', (item.type === 'video' ? 'Play ' : 'Open ') + item.name);
+	open.setAttribute('aria-haspopup', 'dialog');
+	tile.append(image, open);
+	if (item.type === 'video') {
 		const badge = element('span', 'video-badge');
 		badge.append(icon('play-fill'), element('span', 'visually-hidden', 'Video'));
 		tile.append(badge);
@@ -129,8 +126,8 @@ export class Gallery {
 		this.#loader.dispose();
 	}
 
-	photoButton(name) {
+	mediaButton(name) {
 		const index = this.#items.findIndex(item => item.name === name);
-		return this.#grid?.children[index]?.querySelector('.open-photo');
+		return this.#grid?.children[index]?.querySelector('.open-media');
 	}
 }

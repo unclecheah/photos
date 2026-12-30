@@ -4,7 +4,7 @@ This is the design brief for the planned applications. [ARCHITECTURE.md](ARCHITE
 
 ## Gallery page
 
-**Stage 4 review** — The [local gallery](http://localhost:5173/) opens at the root of a live collection. Select a photo in [Japan](http://localhost:5173/?folder=Trips/Japan) or compare a portrait and panorama on the [phone review page](http://localhost:5173/review.html). See [ROADMAP.md](ROADMAP.md) for the checklist.
+**Stage 5 review** — The [local gallery](http://localhost:5173/) opens at the root of a live collection. Select a photo or video in [Japan](http://localhost:5173/?folder=Trips/Japan) or compare landscape and portrait videos on the [phone review page](http://localhost:5173/review.html). See [ROADMAP.md](ROADMAP.md) for the checklist.
 
 Combine the separate album section of concept B with the varied thumbnail widths of concept C. Use a mobile-first layout. At widths below 320px retain the 320px layout and allow horizontal scrolling.
 
@@ -75,9 +75,13 @@ Show a play badge on each video still. On desktop reveal the filename over a sub
 
 ## Enlarged viewer
 
-Stage 4 includes photos only. Navigation and the counter skip video posters until mixed navigation and playback arrive in Stage 5. The top bar shows position, filename, fullscreen where available and Close. The bottom controls show zoom relative to the fitted size. Select the percentage to reset. The controls fade after three seconds of inactivity. Arrow keys move between photos, + and − zoom, 0 restores fit and Escape closes the overlay. Double-click or double-tap toggles between fit and 2×. Back returns to the gallery in one step and Forward reopens the last viewed photo.
+Photos and videos share one sequence. The top bar shows position, filename, fullscreen where available and Close. Arrow keys move between items and Escape closes the overlay. Back returns to the gallery in one step and Forward reopens the last viewed item.
 
-Open above the sticky header with the gallery visible through a 76% black overlay. Use solid black in fullscreen. Centre each photo or video at its natural size and scale it down proportionally only when needed to fit the viewport. Apply the same limit on resize, on entering or leaving fullscreen and when resetting zoom. Manual photo zoom can exceed the natural size.
+On photos, the bottom controls show zoom relative to the fitted size. Select the percentage or press 0 to reset. Use + and − to zoom. Double-click or double-tap toggles between fit and 2×.
+
+On videos, the bottom controls provide play, pause, replay, elapsed and total time, seeking, mute and volume. Press K to play or pause when a slider is not focused. On a focused slider, arrow keys adjust its value. The controls fade after three seconds of inactivity during playback and remain visible when paused or finished. Playback ends on the current item.
+
+Open above the sticky header with the gallery visible through a configurable black overlay, initially 82% opaque. Use solid black in fullscreen. Centre each photo or video at its natural size and scale it down proportionally only when needed to fit the viewport. Apply the same limit on resize, on entering or leaving fullscreen and when resetting zoom. Manual photo zoom can exceed the natural size.
 
 | Action | Expected result |
 | --- | --- |

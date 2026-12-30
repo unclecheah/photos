@@ -4,6 +4,9 @@
 		"directMediaLinks": true,
 		"wraparound": true
 	},
+	"overlay": {
+		"dimFactor": 0.82
+	},
 	"zoom": {
 		"max": 8,
 		"step": 1.5

@@ -60,7 +60,7 @@
 	color: white;
 }
 
-#viewer :is(.caption, .open-photo):focus-visible {
+#viewer :is(.caption, .open-media):focus-visible {
 	outline-offset: -3px;
 	border-radius: inherit;
 }
@@ -110,7 +110,7 @@
 	max-width: none;
 }
 
-.open-photo {
+.open-media {
 	position: absolute;
 	inset: 0;
 	background: transparent;
@@ -145,6 +145,7 @@
 }
 
 .video-badge {
+	pointer-events: none;
 	position: absolute;
 	top: 8px;
 	right: 8px;
@@ -156,6 +157,10 @@
 	background: rgb(0 0 0 / 65%);
 	color: white;
 	border-radius: 5px;
+}
+
+.media:has(.video-badge) .open-media {
+	cursor: pointer;
 }
 
 .retry {

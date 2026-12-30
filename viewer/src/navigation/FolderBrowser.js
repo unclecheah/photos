@@ -1,6 +1,6 @@
 import { Gallery } from '../gallery/Gallery.js';
 import { Breadcrumbs } from './Breadcrumbs.js';
-import { PhotoViewer } from '../enlarged/PhotoViewer.js';
+import { MediaViewer } from '../enlarged/MediaViewer.js';
 import { readRoute, routeUrl } from './routes.js';
 
 export class FolderBrowser {
@@ -9,7 +9,7 @@ export class FolderBrowser {
 	#gallery;
 	#layout;
 	#navigation;
-	#photos = [];
+	#items = [];
 	#viewer;
 	#notice = document.getElementById('media-message');
 	#wait;
@@ -21,7 +21,7 @@ export class FolderBrowser {
 		this.#layout = settings.layout;
 		this.#navigation = settings.navigation;
 		this.#wait = wait;
-		this.#viewer = new PhotoViewer(settings, wait, media => {
+		this.#viewer = new MediaViewer(settings, wait, media => {
 			history.replaceState({ ...history.state, media }, '', this.#url(this.#shown, media));
 		}, () => {
 			// Embedded previews share history with their siblings. Close only this frame.
@@ -40,12 +40,12 @@ export class FolderBrowser {
 		if (!resumed) history.replaceState({ folder }, '', this.#url(folder));
 		window.addEventListener('popstate', event => this.#restore(event.state ?? { folder: '' }));
 		document.getElementById('viewer').addEventListener('click', event => {
-			const link = event.target.closest('[data-folder], [data-photo]');
+			const link = event.target.closest('[data-folder], [data-media]');
 			if (!link || event.defaultPrevented) return;
 			if (link.href && (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey || event.button !== 0)) return;
 			event.preventDefault();
-			if (link.dataset.photo) {
-				if (!this.#root.hasAttribute('aria-busy')) this.#open(link.dataset.photo);
+			if (link.dataset.media) {
+				if (!this.#root.hasAttribute('aria-busy')) this.#open(link.dataset.media);
 				return;
 			}
 			const path = link.dataset.folder;
@@ -71,25 +71,25 @@ export class FolderBrowser {
 
 	#open(media, resumed = false, direct = false) {
 		const folder = this.#shown;
-		const index = this.#photos.findIndex(photo => photo.name === media);
+		const index = this.#items.findIndex(item => item.name === media);
 		if (index < 0) {
 			this.#notice.hidden = false;
 			history.replaceState({ folder }, '', this.#url(folder));
 			return;
 		}
 		const origin = resumed ? history.state.origin : media;
-		const button = this.#gallery.photoButton(origin) ?? this.#gallery.photoButton(media);
+		const button = this.#gallery.mediaButton(origin) ?? this.#gallery.mediaButton(media);
 		if (direct) {
 			const rect = button.getBoundingClientRect();
 			window.scrollBy({ top: rect.top + (rect.height - innerHeight) / 2, behavior: 'instant' });
 		}
-		// Browsing photos replaces this single entry so Back always returns to the grid.
+		// Browsing media replaces this single entry so Back always returns to the grid.
 		if (!resumed) {
 			const state = { folder, media, origin };
 			if (window === window.top) history.pushState(state, '', this.#url(folder, media));
 			else history.replaceState(state, '', this.#url(folder, media));
 		}
-		this.#viewer.show(this.#photos, index, button);
+		this.#viewer.show(this.#items, index, button);
 	}
 
 	async #show(folder, initial = false, media, resumed = false) {
@@ -118,9 +118,9 @@ export class FolderBrowser {
 			if (this.#navigation.directFolderLinks) {
 				for (const entry of [...listing.breadcrumbs, ...listing.albums]) entry.href = this.#url(entry.path);
 			}
-			this.#photos = listing.media.filter(item => item.type === 'photo');
+			this.#items = listing.media;
 			if (this.#navigation.directMediaLinks) {
-				for (const item of this.#photos) item.href = this.#url(folder, item.name);
+				for (const item of this.#items) item.href = this.#url(folder, item.name);
 			}
 			this.#crumbs.render(listing.breadcrumbs);
 			document.title = [...listing.breadcrumbs.map(item => item.name).reverse(), 'Photos', 'unclecheah'].join(' · ');
@@ -147,7 +147,7 @@ export class FolderBrowser {
 
 	#clear() {
 		this.#notice.hidden = true;
-		this.#photos = [];
+		this.#items = [];
 		if (this.#shown !== undefined) this.#positions.set(this.#shown, window.scrollY);
 		this.#shown = undefined;
 		this.#gallery?.dispose();
