@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<meta name="theme-color" content="#17191d">
+	<title>Photos · unclecheah</title>
+	<link rel="icon" href="/images/uc-marble-sm.png">
+	<style>html { background: #17191d; color: #f5f6f8; }</style>
+</head>
+<body>
+	<div id="viewer" hidden>
+		<header class="sticky-top">
+			<div class="frame bar d-flex align-items-center">
+				<nav aria-label="Breadcrumb" class="d-flex align-items-center flex-grow-1">
+					<a class="home" href="#home" aria-label="Gallery home"><img width="38" height="38" alt=""></a>
+					<ol id="path" class="d-flex align-items-center list-unstyled m-0"></ol>
+				</nav>
+				<div class="position-relative">
+					<button id="theme-button" class="btn d-grid" type="button" aria-label="Choose theme" aria-expanded="false" aria-controls="theme-picker" title="Choose theme">
+						<i class="bi bi-palette" aria-hidden="true"></i>
+					</button>
+					<section id="theme-picker" aria-labelledby="theme-heading" inert>
+						<h2 id="theme-heading">Theme</h2>
+						<div class="choices d-grid"></div>
+					</section>
+				</div>
+			</div>
+		</header>
+		<main class="frame flex-grow-1" id="gallery"></main>
+		<footer class="frame text-center"></footer>
+	</div>
+	<div id="error" class="frame py-5" role="alert" hidden>
+		<h1>Unable to load the gallery</h1>
+		<p></p>
+		<a class="btn btn-secondary" href="">Try again</a>
+	</div>
+	<noscript>This gallery needs JavaScript to display photos.</noscript>
+	<script type="module" src="/src/main.js"></script>
+</body>
+</html>

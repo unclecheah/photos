@@ -1,0 +1,7 @@
+node_modules/
+viewer/dist/
+manager/viewer/dist/
+manager/storage/
+manager/temp/
+manager/config/manager.local.json
+*.log

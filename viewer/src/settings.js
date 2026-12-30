@@ -1,0 +1,26 @@
+export const paletteKeys = ['background', 'surface', 'text', 'muted', 'accent'];
+
+export async function loadSettings() {
+	const response = await fetch('/config/viewer.json', { cache: 'no-store' });
+	if (!response.ok) throw new Error('Check that the public viewer.json file is available.');
+
+	const config = await response.json();
+	const { branding, layout, defaultTheme, themes } = config;
+	const validTheme = theme => typeof theme?.id === 'string' && theme.id
+		&& typeof theme.name === 'string' && theme.name.trim()
+		&& ['dark', 'light'].includes(theme.mode)
+		&& paletteKeys.every(key => /^#[a-f0-9]{6}$/i.test(theme[key]));
+
+	if (!Array.isArray(themes) || !themes.every(validTheme)
+		|| new Set(themes.map(theme => theme.id)).size !== themes.length
+		|| !themes.some(theme => theme.id === defaultTheme)) {
+		throw new Error('Check the theme names, colours and default theme in viewer.json.');
+	}
+	if (typeof branding?.logo !== 'string' || !branding.logo.startsWith('/images/')
+		|| typeof branding.footer !== 'string'
+		|| !Number.isFinite(layout?.maxWidth) || layout.maxWidth < 320
+		|| ![layout.gap, layout.radius].every(value => Number.isFinite(value) && value >= 0)) {
+		throw new Error('Check the branding and layout in viewer.json.');
+	}
+	return config;
+}

@@ -1,0 +1,134 @@
+# Architecture and deployment plan
+
+The public Viewer and local Photo Manager have separate Vite projects. They share selected UI source at build time and operate independently. The public site needs PHP and a filesystem. Media processing, the SQLite manifest and upload tools stay on the development computer.
+
+See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stage 1 implements the Viewer shell, sample views and public settings. The remaining architecture describes future stages.
+
+## Configuration
+
+The design uses **two settings files**. Stage 1 reads branding, layout spacing, maximum width, default theme and palettes from [viewer.json](photos.unclecheah.com/config/viewer.json). Reload after editing. Each theme needs a unique ID, a name, a dark or light mode and five six-digit hex colours. The other groups below are planned.
+
+| File | Read by | Contents |
+| --- | --- | --- |
+| `photos.unclecheah.com/config/viewer.json` | Public Viewer at runtime | Branding and logo URL, footer, API and media URLs, layout dimensions, themes and default theme, animations, preload preferences, deep links, wraparound and zoom |
+| `manager/config/manager.local.json` | Local PHP manager, CLI and local development router | External media roots, local services, processing profiles, tool locations, upload connection, remote directories, website build and deployment options |
+
+- Define all themes together inside the public viewer file. The logo is an independent runtime image. Editing either does not require a Vite build.
+- Combine manager and website deployment settings in the same private file. Share a connection profile across uploads and deployment. Keep the local file outside web roots, source control, build output and uploads.
+- Use credential references, such as an SSH key location or a credential store entry. Only the local PHP process needs access to authentication material. Return only necessary nonsecret settings to the local UI.
+- Validate settings on load. Report invalid values clearly. Refuse destructive sync operations when required paths or identities cannot be validated.
+- Derive hosted paths from the known public entry point and sibling private directory. Introduce a private host override only if the provider requires one. The public JSON must never determine which filesystem paths PHP may read.
+- Changing output settings can require regenerating affected media. Changing layout or colours only changes presentation.
+
+## Development on localhost
+
+In Stage 1 Vite starts PHP on loopback port 8000 with `photos.unclecheah.com/` as the document root. Only `/config/` and `/images/` are proxied. Stage 3 will add the API and external media router. The sample sheet currently belongs to the frontend fixture.
+
+Use the PHP built-in server and Vite. XAMPP's Apache service is unnecessary for this design. Bind development services to loopback only. The ports below are illustrative and configurable.
+
+| Local address | Responsibility |
+| --- | --- |
+| `localhost:5173` | Viewer Vite server, including frontend hot reload |
+| `localhost:8000` | Viewer PHP development router for API, runtime resources and external generated media |
+| `localhost:5174` | Manager Vite server |
+| `localhost:8001` | Manager PHP API, bound to the manager's public directory |
+
+The Viewer Vite server forwards `/api/`, `/data/`, `/config/` and `/images/` to the local viewer service. Serve only the public viewer settings under `/config/`. The manager proxies its own API to its own PHP service. Keep the project root, originals and private manager files outside both public roots.
+
+The local viewer router maps `/data/photos/` and `/data/thumbnails/` to the two configured output directories. Use the same logical URLs as production, including correct media types and byte-range responses for video seeking. This avoids an extra copy into Vite or a dependency on Apache aliases.
+
+The [PHP development server](https://www.php.net/manual/en/features.commandline.webserver.php) handles requests in a single process by default. Its multi-worker option is unavailable on Windows. Run long manager operations in a separate PHP CLI worker and let the UI read progress from local state. Avoid holding a web request open for a conversion or upload. Check local gallery responsiveness during large video requests before adopting additional services.
+
+## Storage and deployment
+
+Generated media lives outside both Vite projects. Example defaults below can be changed independently before the first scan.
+
+| Purpose | Local example | Hosted location relative to account home |
+| --- | --- | --- |
+| Originals | `D:\MyPhotos\org\` | Never uploaded |
+| Published photos and videos | `D:\MyPhotos\data\photos\` | `photos.unclecheah.com/data/photos/` |
+| Thumbnail images | `D:\MyPhotos\data\thumbnails\` | `photos.unclecheah.com/data/thumbnails/` |
+| Viewer build | `viewer/dist/` | `photos.unclecheah.com/` |
+| Public API, config and images | `photos.unclecheah.com/` | Matching paths under `photos.unclecheah.com/` |
+| Private PHP backend | `photos/` in the project | `photos/` |
+
+The shared host is StableHost with cPanel. The existing main site's `public_html/` remains untouched. Verify the subdomain document root and PHP access to the private sibling directory during deployment setup. Target compatibility with the reported PHP 8.1.34 runtime. PHP lists [8.1 as end of life](https://www.php.net/eol.php), so check for a supported host version before publishing.
+
+### Website deployment
+
+- Build only the public Viewer into its own disposable `viewer/dist/`. Keep external media and runtime resources out of Vite's public and output directories. See [Vite build options](https://vite.dev/config/build-options).
+- The manager's Deploy Website action publishes selected application files to their mapped destinations. Treat the build output and public runtime tree as separate inputs. Publish assets before the HTML that references them.
+- Limit cleanup to previously deployed application files owned by the selected operation. Never mirror-delete the subdomain root. Preserve media and any unselected runtime files.
+- Never deploy manager code, local configuration, SQLite records, original files, logs, temporary files, development routers or reference materials.
+- Reuse the upload connection for both operations. Prefer SFTP if enabled for the account. Verify that capability separately from SSH shell access. Use FTPS as the alternative.
+
+## Live gallery listing
+
+Target a collection of hundreds of items, with up to about 300 direct items in one folder. Begin with a live directory reader. The hosted gallery has no dependency on the manager's manifest.
+
+1. Accept a folder path relative to the thumbnail root. Resolve it within that root. Reject traversal, invalid names, escapes through filesystem links and hidden segments.
+2. Inspect the current thumbnail directory on every listing request. Pair each recognised thumbnail with its published media. Skip orphaned or incomplete pairs.
+3. Sort albums and direct media separately using ascending natural filename order. Exclude files and directories beginning with `.` or `_` throughout traversal.
+4. Walk visible descendants to find covers and totals. Reuse results within the request. An album's own first media item takes precedence over child covers. Hide subtrees with zero eligible items.
+5. Return breadcrumbs, visible album names and covers, immediate album counts, recursive media counts and direct media entries. Include each item's filename, type, relative URLs and thumbnail pixel dimensions so the browser can reserve space immediately.
+6. Load individual files directly from the public data directories. Keep full-size media out of listing responses. Use a file revision in asset URLs to refresh changed items without invalidating all thumbnails.
+
+The public service exposes read-only browsing. Direct link settings control the navigation experience. They provide no access restrictions.
+
+### Pairing convention
+
+Mirror the relative folder tree across both generated roots. Use the full published filename plus a thumbnail extension so the viewer can identify the matching media deterministically.
+
+| Original relative path | Published media | Thumbnail |
+| --- | --- | --- |
+| `Japan/Kyoto.heic` | `Japan/Kyoto.jpg` | `Japan/Kyoto.jpg.webp` |
+| `Japan/Train.mov` | `Japan/Train.mp4` | `Japan/Train.mp4.webp` |
+| `Japan/Train.jpg` | `Japan/Train.jpg` | `Japan/Train.jpg.webp` |
+
+Check for duplicate output names before generation, including differences in case and collisions introduced by conversion. Report conflicts without overwriting another item.
+
+## Local Photo Manager
+
+Use the same PHP services from the CLI and the dedicated Vite interface. Keep SQLite local for fingerprints, settings used, output paths, job progress, completed uploads, errors and pending removals. Only one mutating job should operate on a collection at a time.
+
+### Processing profiles
+
+| Setting | Initial value |
+| --- | --- |
+| Accepted image inputs | JPEG, PNG, WebP, HEIC |
+| Accepted video inputs | MOV, MP4, AVI, MKV |
+| Photo output | JPEG, 2560px maximum long edge, quality 85 |
+| Thumbnail output | WebP, 480px maximum long edge, quality 80 |
+| Video output | MP4, H.264 video and AAC audio where present, up to 1080p |
+| Video poster | Frame at 10% of duration, with a valid-frame fallback for short clips |
+
+Keep limits and quality configurable. Do not upscale. Preserve orientation and aspect ratio. Generate uncropped thumbnails so layout changes do not require processing the originals again.
+
+- Use ImageMagick for image orientation, colour handling, resizing and metadata removal. Verify HEIC support in the installed build before processing that format.
+- Use FFprobe to inspect streams and FFmpeg to generate video stills and prepare published video. Preserve compatible streams without re-encoding. Copy a compatible file into the generated collection only when it satisfies the privacy requirements. Otherwise remux to remove metadata or change container, and transcode only streams that require it.
+- Strip private metadata including GPS from all generated files. Preserve correct display orientation when removing metadata. Verify the output before publication. The uploader reads only from the generated roots.
+
+### Manual operations and automatic removal
+
+| Operation | Effect |
+| --- | --- |
+| Scan | Compare originals with local history. Record additions, edits, moves, deletions and missing outputs. Leave local and remote media unchanged. |
+| Generate | Build missing or affected derivatives, validate results and remove obsolete managed local copies after a successful scan. |
+| Upload | Publish pending changes, verify success and remove obsolete managed remote copies. |
+| Sync | Perform Scan, Generate and Upload in sequence. No schedule or watcher. |
+| Verify | Check expected files against local or remote results. Report discrepancies. |
+| Rebuild | Regenerate selected derivative types, such as thumbnails after a size change. |
+
+Use file size, modification time and content fingerprints to detect changes and help match moves. Track generation separately from publication. A failed upload must remain pending even when its local derivative is complete.
+
+For new or replaced items publish media before exposing the corresponding thumbnail. For removals withdraw the thumbnail first. On moves, verify the new pair before removing the old remote pair.
+
+Automatic deletion applies only to previously managed outputs in the verified collection. Never infer deletion from a missing drive, inaccessible subtree, incomplete scan, changed root or lost manifest. If the source unexpectedly appears completely empty, suspend removals until the source identity and intentional empty state are established. Never delete originals or unrelated files. Retain pending remote deletion records after local cleanup and log successful removals.
+
+## Checks before first publication
+
+- Confirm the configured roots are distinct, accessible and safe for their roles. Test a disconnected source and a failed nested scan.
+- Verify the host's PHP version, private include access, transfer protocol and remote directory mapping.
+- Test mixed image and video formats, camera rotation, metadata removal, name collisions and seekable video playback.
+- Test an interrupted upload, a rename, an ordinary deletion and a settings-only change. Confirm retries leave unrelated files intact.
+- Verify a Viewer rebuild preserves runtime configuration, the logo and media. Confirm a media-only sync leaves the application unchanged.

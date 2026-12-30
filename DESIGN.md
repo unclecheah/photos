@@ -1,0 +1,114 @@
+# Viewer and Photo Manager design
+
+This is the design brief for the planned applications. [ARCHITECTURE.md](ARCHITECTURE.md) describes how the runtime settings, gallery listing and media pipeline support these interactions.
+
+## Gallery page
+
+**Stage 1 review** — The [local gallery](http://localhost:5173/) uses four sample covers and twelve illustrative photos. The temporary grid has two columns on small screens and four on larger screens. Review the shell, colour themes and visual scale now. The justified layout, live counts and interactive media described below belong to later [stages](ROADMAP.md).
+
+Combine the separate album section of concept B with the varied thumbnail widths of concept C. Use a mobile-first layout. At widths below 320px retain the 320px layout and allow horizontal scrolling.
+
+| Position | Content and behaviour |
+| --- | --- |
+| Sticky header, left | The replaceable UC logo links to the root. Follow it with the current folder path. |
+| Sticky header, right | A rounded rectangle with a palette icon opens an animated theme picker with previews. |
+| Albums | Landscape covers, folder names, folder icons and counts. Omit the section when empty. |
+| Media | A justified grid headed **Photos**, **Videos** or **Photos & Videos**, based on direct contents. Omit the section when empty. |
+| Footer | Exactly `© unclecheah`, centred, with no year. |
+
+Show each folder as a breadcrumb link except the current folder. The logo serves as the root breadcrumb. Collapse intermediate levels into a selectable ellipsis when space is limited. Keep the current folder visible and make long names accessible in full. Returning to a parent restores its scroll position.
+
+The visitor can change the theme. The site owner controls layout through the runtime configuration. Remember theme choice locally. If the saved theme no longer exists, use the configured default.
+
+### Starting visual settings
+
+| Setting | Initial value |
+| --- | --- |
+| Default theme | Graphite, dark |
+| Additional theme proposals | Midnight and Forest for dark themes, Porcelain, Ivory and Blush for light themes |
+| Maximum content width | 1600px |
+| Album target width | 320px, responsive |
+| Album cover ratio | 16:9 |
+| Common media row height | 180px, configurable independently of generated thumbnail resolution |
+| Gap between media | 6px |
+| Corner radius | 6px |
+
+The dimensions above are starting values for visual review. Use slightly rounded rectangles for buttons and thumbnails. Theme changes should fade smoothly without resetting the current folder, scroll position or layout.
+
+## Albums
+
+- Display subfolders before individual media. Sort visible albums and direct media separately in ascending natural order, so `Trip 2` precedes `Trip 10`.
+- Exclude names starting with `.` or `_` throughout the hierarchy. Hide any folder with no visible media anywhere inside it.
+- Use the first directly contained photo or video still in natural order. If there is no direct media, descend through visible child albums in natural order until a cover is found. No manual cover overrides.
+- Display the number of immediate visible child albums and recursive totals for photos and videos, including the album's own media. Use singular or plural labels as appropriate. Omit zero values.
+- For example, Japan containing Kyoto with 30 photos, Osaka with 20 photos and one direct photo shows **2 albums · 51 photos**. The direct photo supplies the cover.
+- Let the number of cards per row respond to available width and the configured target. Keep names legible on narrow screens. Place the folder icon, title and counts over a shaded lower edge.
+
+## Justified thumbnails
+
+Use the same configured height for every media row at a given viewport size. Widths vary with the images. Maintain natural file order across rows, including videos.
+
+1. Use the supplied thumbnail dimensions to calculate each image's width at the common height, scaling both dimensions by the same factor.
+2. Add items until the row fills the available width, including gaps.
+3. Distribute excess width across the row by trimming the left and right edges of the display windows. Centre each image within its window. Preserve the top and bottom edges, avoid distortion and keep the generated thumbnail intact.
+4. Apply the same rule to a panorama wider than the available row. For an incomplete final row, the proposed default is to align left at the common height and leave the remaining space empty.
+5. Recalculate on viewport changes while retaining the user's place. The enlarged viewer always opens the uncropped published media.
+
+For example, three 300px-wide thumbnails separated by two 6px gaps need 912px. In an 852px row, each can lose 10px on each side. All three keep their original proportions and height.
+
+Show a play badge on each video still. On desktop reveal the filename over a subtle gradient on hover or keyboard focus. On touch devices show the filename in the enlarged viewer only.
+
+## Progressive loading and motion
+
+- Reserve each thumbnail's space before requesting its image. Use a quiet theme-coloured shimmer in each empty slot.
+- Prioritise the visible region, then load roughly one viewport ahead. Fade each thumbnail in independently as it becomes ready. Keep ready items interactive while others load.
+- A failed thumbnail gets a stable fallback with a retry option. Stop its shimmer and leave other items usable.
+- Use the supplied WaitOverlay for blocking waits such as a delayed directory response or an enlarged image that is not ready. A proposed 200ms delay avoids flashing it for fast operations. Release it once interaction can resume, even if thumbnail downloads continue.
+- Reuse the UC image for the header and overlay. Preserve overlapping wait handling and fade-out behaviour.
+- Start with a 1.5s shimmer cycle and 150–250ms fades for thumbnails, filename overlays, page changes, themes and modals. Respect reduced-motion preferences.
+
+## Enlarged viewer
+
+Open above the sticky header against a dark backdrop. Fit the entire photo or video initially. Preserve proportions at every zoom level.
+
+| Action | Expected result |
+| --- | --- |
+| Select a photo | Open the enlarged photo and preload adjacent photos. |
+| Select or navigate to a video | Start playback with sound. If the browser blocks it, try muted playback with an unmute control. If still blocked, show Play. |
+| Arrow buttons, left/right keys or horizontal swipe at normal zoom | Move within the current folder's media sequence, skipping album cards. |
+| Pinch, double-click, mouse wheel or zoom buttons | Zoom the photo. Reset zoom restores fit-to-view. |
+| Drag or swipe while zoomed | Pan the photo. Resume swipe navigation when zoom returns to normal. |
+| Navigate away | Stop any active video immediately and reset zoom for the next item. |
+| Close or Escape | Return to the same album and scroll position. Restore focus to the originating thumbnail when available. |
+
+Include close, previous, next, position (for example, 12 / 86), fullscreen, zoom in, zoom out, reset zoom and filename. Keep controls reachable by keyboard. Hide them after inactivity and reveal them on tap, pointer movement or focus. Retain usable video playback, volume and seek controls.
+
+Enable wraparound by default, with a configuration switch. With wraparound disabled, disable navigation beyond either end. Hide redundant navigation for a single item. Preload one photo on each adjacent side when applicable. For adjacent videos load posters only.
+
+Enable direct folder and media links by default, with separate configuration switches. Disabled links affect navigation and sharing only. The gallery and its media remain public.
+
+Do not include a slideshow, download button or camera metadata panel.
+
+## Local Photo Manager
+
+Provide a dedicated Vite interface and matching PHP CLI operations. All work starts manually. Originals are organised in Windows Explorer.
+
+| Area | User task |
+| --- | --- |
+| Dashboard | Inspect totals, last scan, pending changes and failed jobs. |
+| Scan & Sync | Review additions, changes, moves and removals. Run Scan, Generate, Upload, or the combined Sync operation. |
+| Processing | Follow progress, inspect failures, retry work, verify outputs or rebuild a selected type of derivative. |
+| Deploy Website | Build the public Viewer and deploy selected frontend, backend, runtime configuration or branding changes independently of media. |
+| History | Inspect previous runs, including automatic removals. |
+| Settings | Manage local paths, output options and deployment settings together. Keep secrets out of the browser. |
+
+Use the shared loading component for brief blocking actions. Long jobs show progress and remain observable while running. Scan alone makes no media changes. Clearly distinguish local generation, remote publication and website deployment.
+
+## Acceptance checks for implementation
+
+- Check a deep path at 320px and below, a wide desktop and a change of orientation. The header stays usable and disappears behind the enlarged viewer.
+- Mix portraits, landscapes, panoramas and video posters. Confirm equal heights, undistorted proportions, side-only cropping and stable ordering.
+- Throttle the connection with up to 300 items. Confirm independent reveals, no row jumps and no global spinner waiting for the last thumbnail.
+- Verify direct-only, nested-only, mixed, hidden and empty folders. Check counts, covers and conditional headings.
+- Exercise keyboard, touch, mouse and reduced motion. Test wraparound and direct links both enabled and disabled.
+- Check that audio stops when leaving a video and that blocked autoplay still leaves a usable control.

@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Viewer review · unclecheah</title>
+	<style>
+		body { margin: 20px; color: #e4e8ef; background: #282c33; font: 16px system-ui; }
+		header, main { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; align-items: center; }
+		header { margin-bottom: 18px; }
+		a { color: #b6d2ff; }
+		button { color: inherit; background: #191c22; border: 1px solid #737983; padding: 8px 14px; border-radius: 6px; font: inherit; }
+		h2 { margin: 0 0 10px; font-size: 1rem; font-weight: 500; }
+		iframe { display: block; border: 0; outline: 1px solid #72777f; height: max(450px, 100dvh - 135px); }
+	</style>
+</head>
+<body>
+	<header>
+		<a href="/">Full gallery</a>
+		<button type="button" disabled>Preview WaitOverlay</button>
+	</header>
+	<main>
+		<section><h2>320px</h2><iframe title="Minimum width" src="/" width="320"></iframe></section>
+		<section><h2>390px</h2><iframe title="Phone width" src="/" width="390"></iframe></section>
+	</main>
+	<script type="module">
+		import { WaitOverlay } from '../shared/WaitOverlay/WaitOverlay.js';
+		import { loadSettings } from './src/settings.js';
+
+		const settings = await loadSettings();
+		const wait = new WaitOverlay({ logoUrl: settings.branding.logo });
+		const button = document.querySelector('button');
+		button.addEventListener('click', async () => {
+			await wait.run(() => new Promise(resolve => setTimeout(resolve, 3000)));
+		});
+		button.disabled = false;
+	</script>
+</body>
+</html>

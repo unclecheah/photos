@@ -1,0 +1,74 @@
+{
+	"branding": {
+		"logo": "/images/uc-marble-sm.png",
+		"footer": "© unclecheah"
+	},
+	"layout": {
+		"maxWidth": 1600,
+		"gap": 6,
+		"radius": 6
+	},
+	"defaultTheme": "graphite",
+	"themes": [
+		{
+			"id": "graphite",
+			"name": "Graphite",
+			"mode": "dark",
+			"background": "#17191d",
+			"surface": "#24272d",
+			"text": "#f5f6f8",
+			"muted": "#b6bbc5",
+			"accent": "#8dbbff"
+		},
+		{
+			"id": "midnight",
+			"name": "Midnight",
+			"mode": "dark",
+			"background": "#09172c",
+			"surface": "#142744",
+			"text": "#f0f6ff",
+			"muted": "#b1c4e1",
+			"accent": "#65c7e8"
+		},
+		{
+			"id": "forest",
+			"name": "Forest",
+			"mode": "dark",
+			"background": "#101c18",
+			"surface": "#1c3028",
+			"text": "#ecf6ef",
+			"muted": "#b1cabf",
+			"accent": "#91ccaa"
+		},
+		{
+			"id": "porcelain",
+			"name": "Porcelain",
+			"mode": "light",
+			"background": "#f5f6f8",
+			"surface": "#ffffff",
+			"text": "#1b2434",
+			"muted": "#536075",
+			"accent": "#3267a8"
+		},
+		{
+			"id": "ivory",
+			"name": "Ivory",
+			"mode": "light",
+			"background": "#faf6ec",
+			"surface": "#fffcf5",
+			"text": "#252c24",
+			"muted": "#666354",
+			"accent": "#326047"
+		},
+		{
+			"id": "blush",
+			"name": "Blush",
+			"mode": "light",
+			"background": "#faf4f4",
+			"surface": "#ffffff",
+			"text": "#3f262e",
+			"muted": "#795962",
+			"accent": "#a3526d"
+		}
+	]
+}
