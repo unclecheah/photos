@@ -6,6 +6,14 @@ export async function loadSettings() {
 
 	const config = await response.json();
 	const { branding, layout, defaultTheme, themes } = config;
+	for (const name of ['directFolderLinks', 'directMediaLinks', 'wraparound']) {
+		if (typeof config.navigation?.[name] !== 'boolean') {
+			throw new Error('Set navigation.' + name + ' to true or false in viewer.json.');
+		}
+	}
+	if (![config.zoom?.max, config.zoom?.step].every(value => Number.isFinite(value) && value > 1)) {
+		throw new Error('Set zoom.max and zoom.step to numbers greater than 1 in viewer.json.');
+	}
 	const validTheme = theme => typeof theme?.id === 'string' && theme.id
 		&& typeof theme.name === 'string' && theme.name.trim()
 		&& ['dark', 'light'].includes(theme.mode)
@@ -19,6 +27,7 @@ export async function loadSettings() {
 	if (typeof branding?.logo !== 'string' || !branding.logo.startsWith('/images/')
 		|| typeof branding.footer !== 'string'
 		|| !Number.isFinite(layout?.maxWidth) || layout.maxWidth < 320
+		|| ![layout.albumTargetWidth, layout.rowHeight].every(value => Number.isFinite(value) && value > 0)
 		|| ![layout.gap, layout.radius].every(value => Number.isFinite(value) && value >= 0)) {
 		throw new Error('Check the branding and layout in viewer.json.');
 	}

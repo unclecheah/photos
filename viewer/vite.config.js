@@ -1,13 +1,16 @@
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
+import { seedSample } from '../dev/seed.mjs';
 
 const publicRoot = fileURLToPath(new URL('../photos.unclecheah.com/', import.meta.url));
 const runtime = '127.0.0.1:8000';
+const router = fileURLToPath(new URL('../dev/router.php', import.meta.url));
 
 // Only public runtime files live in PHP's document root. Vite owns its dist/ alone.
 function startRuntime(server) {
-	const php = spawn('php', ['-S', runtime, '-t', publicRoot], {
+	seedSample();
+	const php = spawn('php', ['-S', runtime, '-t', publicRoot, router], {
 		stdio: 'inherit',
 		windowsHide: true
 	});
@@ -37,6 +40,8 @@ export default defineConfig({
 		strictPort: true,
 		fs: { allow: ['.', '../shared'] },
 		proxy: {
+			'/api/': 'http://' + runtime,
+			'/data/': 'http://' + runtime,
 			'/config/': 'http://' + runtime,
 			'/images/': 'http://' + runtime
 		}

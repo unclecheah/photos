@@ -1,10 +1,21 @@
 {
+	"navigation": {
+		"directFolderLinks": true,
+		"directMediaLinks": true,
+		"wraparound": true
+	},
+	"zoom": {
+		"max": 8,
+		"step": 1.5
+	},
 	"branding": {
 		"logo": "/images/uc-marble-sm.png",
 		"footer": "© unclecheah"
 	},
 	"layout": {
 		"maxWidth": 1600,
+		"albumTargetWidth": 320,
+		"rowHeight": 180,
 		"gap": 6,
 		"radius": 6
 	},

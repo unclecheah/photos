@@ -1,0 +1,192 @@
+.albums {
+	display: grid;
+	grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+	gap: calc(2 * var(--gap));
+}
+
+.thumbnail {
+	position: relative;
+	min-width: 0;
+	overflow: hidden;
+	border-radius: var(--radius);
+	background-color: var(--surface);
+	isolation: isolate;
+}
+
+.thumbnail img {
+	position: absolute;
+	height: 100%;
+	width: auto;
+	left: 50%;
+	transform: translateX(-50%);
+	opacity: 0;
+}
+
+.thumbnail[data-state="ready"] img {
+	opacity: 1;
+}
+
+.thumbnail[data-state="pending"]::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(105deg, transparent 20%, var(--line), transparent 80%);
+}
+
+.cover {
+	container-type: inline-size;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	min-height: 100px;
+}
+
+.cover img {
+	width: 100%;
+	object-fit: cover;
+}
+
+.caption {
+	position: absolute;
+	inset: 0;
+	border: 0;
+	text-align: left;
+	scroll-margin-top: calc(var(--header-height) + 8px);
+	display: flex;
+	flex-direction: column;
+	justify-content: end;
+	padding: clamp(8px, 4.5cqw, 20px);
+	background: linear-gradient(transparent 24%, rgb(0 0 0 / 15%) 42%, rgb(0 0 0 / 84%));
+	text-shadow: 0 1px 3px #000;
+	color: white;
+}
+
+#viewer :is(.caption, .open-photo):focus-visible {
+	outline-offset: -3px;
+	border-radius: inherit;
+}
+
+.caption strong {
+	display: flex;
+	align-items: center;
+	gap: .45em;
+	font-size: var(--album-size);
+	font-weight: 600;
+	line-height: 1.25;
+}
+
+.caption strong span {
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.caption small {
+	margin-top: 4px;
+	font-size: var(--count-size);
+	line-height: 1.3;
+	text-wrap: balance;
+}
+
+@container (min-width: 220px) {
+	.caption small {
+		padding-left: calc(var(--album-size) * 1.45);
+	}
+}
+
+.media-grid {
+	position: relative;
+	overflow-anchor: none;
+}
+
+.media {
+	position: absolute;
+	height: var(--row-height);
+	scroll-margin-top: calc(var(--header-height) + 8px);
+}
+
+.media img {
+	/* The window narrows to justify the row. Keep the image at full height. */
+	aspect-ratio: auto;
+	max-width: none;
+}
+
+.open-photo {
+	position: absolute;
+	inset: 0;
+	background: transparent;
+	border: 0;
+	padding: 0;
+	cursor: zoom-in;
+	scroll-margin-top: calc(var(--header-height) + 8px);
+}
+
+.filename {
+	position: absolute;
+	inset: auto 0 0;
+	padding: 28px 10px 8px;
+	background: linear-gradient(transparent, rgb(0 0 0 / 82%));
+	color: white;
+	font-size: var(--detail-size);
+	overflow-wrap: anywhere;
+	max-height: 100%;
+	overflow: hidden;
+	opacity: 0;
+	pointer-events: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+	.media[data-state="ready"]:hover .filename {
+		opacity: 1;
+	}
+}
+
+.media[data-state="ready"]:is(:focus-visible, :has(:focus-visible)) .filename {
+	opacity: 1;
+}
+
+.video-badge {
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 26px;
+	font-size: 1.2rem;
+	background: rgb(0 0 0 / 65%);
+	color: white;
+	border-radius: 5px;
+}
+
+.retry {
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	transform: translate(-50%, -50%);
+	max-width: 100%;
+	padding: 5px;
+	border: 1px solid var(--line);
+	border-radius: var(--radius);
+	background: var(--background);
+	color: var(--text);
+	font-size: var(--detail-size);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.thumbnail[data-state="pending"]::before {
+		animation: shimmer 1.5s linear infinite;
+	}
+
+	.thumbnail img {
+		transition: opacity .22s ease-out;
+	}
+
+	.filename {
+		transition: opacity .15s;
+	}
+
+	@keyframes shimmer {
+		from { transform: translateX(-100%); }
+		to { transform: translateX(100%); }
+	}
+}

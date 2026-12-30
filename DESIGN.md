@@ -4,7 +4,7 @@ This is the design brief for the planned applications. [ARCHITECTURE.md](ARCHITE
 
 ## Gallery page
 
-**Stage 1 review** — The [local gallery](http://localhost:5173/) uses four sample covers and twelve illustrative photos. The temporary grid has two columns on small screens and four on larger screens. Review the shell, colour themes and visual scale now. The justified layout, live counts and interactive media described below belong to later [stages](ROADMAP.md).
+**Stage 4 review** — The [local gallery](http://localhost:5173/) opens at the root of a live collection. Select a photo in [Japan](http://localhost:5173/?folder=Trips/Japan) or compare a portrait and panorama on the [phone review page](http://localhost:5173/review.html). See [ROADMAP.md](ROADMAP.md) for the checklist.
 
 Combine the separate album section of concept B with the varied thumbnail widths of concept C. Use a mobile-first layout. At widths below 320px retain the 320px layout and allow horizontal scrolling.
 
@@ -18,6 +18,8 @@ Combine the separate album section of concept B with the varied thumbnail widths
 
 Show each folder as a breadcrumb link except the current folder. The logo serves as the root breadcrumb. Collapse intermediate levels into a selectable ellipsis when space is limited. Keep the current folder visible and make long names accessible in full. Returning to a parent restores its scroll position.
 
+The ellipsis opens the full path, including the full current name. Escape closes it. Back and Forward navigate within the gallery even when direct folder links are disabled. An empty root displays “No photos or videos yet”. Missing, hidden and empty subfolders share the same unavailable message, with retry and home actions.
+
 The visitor can change the theme. The site owner controls layout through the runtime configuration. Remember theme choice locally. If the saved theme no longer exists, use the configured default.
 
 ### Starting visual settings
@@ -27,13 +29,17 @@ The visitor can change the theme. The site owner controls layout through the run
 | Default theme | Graphite, dark |
 | Additional theme proposals | Midnight and Forest for dark themes, Porcelain, Ivory and Blush for light themes |
 | Maximum content width | 1600px |
+| Sticky header height | 56px including the divider |
+| Section headings and album names | 18px and 15px respectively |
+| Breadcrumbs and theme choices | 14px |
+| Counts, filenames and footer | 11px for counts, 12px for filenames and footer |
 | Album target width | 320px, responsive |
-| Album cover ratio | 16:9 |
+| Album cover ratio | 16:9 with a 100px minimum height to keep labels readable on small cards |
 | Common media row height | 180px, configurable independently of generated thumbnail resolution |
 | Gap between media | 6px |
 | Corner radius | 6px |
 
-The dimensions above are starting values for visual review. Use slightly rounded rectangles for buttons and thumbnails. Theme changes should fade smoothly without resetting the current folder, scroll position or layout.
+Keep the header height and type sizes consistent across screen widths. Font sizes use rem units so browser text preferences still apply. Use slightly rounded rectangles for buttons and thumbnails. Theme changes should fade smoothly without resetting the current folder, scroll position or layout.
 
 ## Albums
 
@@ -50,8 +56,8 @@ Use the same configured height for every media row at a given viewport size. Wid
 
 1. Use the supplied thumbnail dimensions to calculate each image's width at the common height, scaling both dimensions by the same factor.
 2. Add items until the row fills the available width, including gaps.
-3. Distribute excess width across the row by trimming the left and right edges of the display windows. Centre each image within its window. Preserve the top and bottom edges, avoid distortion and keep the generated thumbnail intact.
-4. Apply the same rule to a panorama wider than the available row. For an incomplete final row, the proposed default is to align left at the common height and leave the remaining space empty.
+3. Distribute excess width in proportion to each thumbnail's width, trimming the left and right edges of its display window equally. Centre each image within its window. Preserve the top and bottom edges, avoid distortion and keep the generated thumbnail intact.
+4. Apply the same rule to a panorama wider than the available row. Align an incomplete final row left at the common height and leave the remaining space empty.
 5. Recalculate on viewport changes while retaining the user's place. The enlarged viewer always opens the uncropped published media.
 
 For example, three 300px-wide thumbnails separated by two 6px gaps need 912px. In an 852px row, each can lose 10px on each side. All three keep their original proportions and height.
@@ -69,7 +75,9 @@ Show a play badge on each video still. On desktop reveal the filename over a sub
 
 ## Enlarged viewer
 
-Open above the sticky header against a dark backdrop. Fit the entire photo or video initially. Preserve proportions at every zoom level.
+Stage 4 includes photos only. Navigation and the counter skip video posters until mixed navigation and playback arrive in Stage 5. The top bar shows position, filename, fullscreen where available and Close. The bottom controls show zoom relative to the fitted size. Select the percentage to reset. The controls fade after three seconds of inactivity. Arrow keys move between photos, + and − zoom, 0 restores fit and Escape closes the overlay. Double-click or double-tap toggles between fit and 2×. Back returns to the gallery in one step and Forward reopens the last viewed photo.
+
+Open above the sticky header with the gallery visible through a 76% black overlay. Use solid black in fullscreen. Centre each photo or video at its natural size and scale it down proportionally only when needed to fit the viewport. Apply the same limit on resize, on entering or leaving fullscreen and when resetting zoom. Manual photo zoom can exceed the natural size.
 
 | Action | Expected result |
 | --- | --- |

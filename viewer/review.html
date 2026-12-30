@@ -17,11 +17,22 @@
 <body>
 	<header>
 		<a href="/">Full gallery</a>
+		<a href="/?folder=Trips/Japan">Japan</a>
+		<a href="/?media=Trips/Japan/1+Mount+Fuji+at+dawn.webp">Panorama</a>
+		<a href="/?media=Trips/Japan/3+Garden+lantern.webp">Portrait</a>
+		<a href="/?media=Trips/Japan/Nara/Nara.webp">Single photo</a>
+		<a href="/?folder=Trips/Japan/Kyoto">Scroll test</a>
+		<a href="/?folder=Trips/Missing">Missing folder</a>
+		<a href="/?folder=Trips/Japan&sample=slow">Slow loading</a>
+		<a href="/?folder=Trips/Japan&sample=retry">Retry a thumbnail</a>
+		<a href="/?folder=Trips/Japan&sample=300">300 items</a>
+		<a href="/?folder=Trips/Japan&sample=photos">Photos only</a>
+		<a href="/?folder=Trips/Japan&sample=videos">Videos only</a>
 		<button type="button" disabled>Preview WaitOverlay</button>
 	</header>
 	<main>
-		<section><h2>320px</h2><iframe title="Minimum width" src="/" width="320"></iframe></section>
-		<section><h2>390px</h2><iframe title="Phone width" src="/" width="390"></iframe></section>
+		<section><h2>320px</h2><iframe title="Minimum width" src="/?media=Trips/Japan/3+Garden+lantern.webp" width="320" allowfullscreen></iframe></section>
+		<section><h2>390px</h2><iframe title="Phone width" src="/?media=Trips/Japan/1+Mount+Fuji+at+dawn.webp" width="390" allowfullscreen></iframe></section>
 	</main>
 	<script type="module">
 		import { WaitOverlay } from '../shared/WaitOverlay/WaitOverlay.js';

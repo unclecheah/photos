@@ -2,15 +2,15 @@
 
 The public Viewer and local Photo Manager have separate Vite projects. They share selected UI source at build time and operate independently. The public site needs PHP and a filesystem. Media processing, the SQLite manifest and upload tools stay on the development computer.
 
-See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stage 1 implements the Viewer shell, sample views and public settings. The remaining architecture describes future stages.
+See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stages 1–4 implement the Viewer shell, public settings, layout, thumbnail loading, PHP listing service, directory navigation and enlarged photos. Playback, the manager and deployment remain planned.
 
 ## Configuration
 
-The design uses **two settings files**. Stage 1 reads branding, layout spacing, maximum width, default theme and palettes from [viewer.json](photos.unclecheah.com/config/viewer.json). Reload after editing. Each theme needs a unique ID, a name, a dark or light mode and five six-digit hex colours. The other groups below are planned.
+The design uses **two settings files**. The Viewer reads branding, navigation, layout, default theme and palettes from [viewer.json](photos.unclecheah.com/config/viewer.json). Reload after editing. The layout group controls maximum width, album target width, common media row height, gap and corner radius in CSS pixels. Each theme needs a unique ID, a name, a dark or light mode and five six-digit hex colours. Only the paths group of the private settings is used so far.
 
 | File | Read by | Contents |
 | --- | --- | --- |
-| `photos.unclecheah.com/config/viewer.json` | Public Viewer at runtime | Branding and logo URL, footer, API and media URLs, layout dimensions, themes and default theme, animations, preload preferences, deep links, wraparound and zoom |
+| `photos.unclecheah.com/config/viewer.json` | Public Viewer at runtime | Branding, logo URL, footer, layout dimensions, themes, default theme, direct folder and media links, wraparound and zoom |
 | `manager/config/manager.local.json` | Local PHP manager, CLI and local development router | External media roots, local services, processing profiles, tool locations, upload connection, remote directories, website build and deployment options |
 
 - Define all themes together inside the public viewer file. The logo is an independent runtime image. Editing either does not require a Vite build.
@@ -22,7 +22,7 @@ The design uses **two settings files**. Stage 1 reads branding, layout spacing, 
 
 ## Development on localhost
 
-In Stage 1 Vite starts PHP on loopback port 8000 with `photos.unclecheah.com/` as the document root. Only `/config/` and `/images/` are proxied. Stage 3 will add the API and external media router. The sample sheet currently belongs to the frontend fixture.
+Vite starts PHP on loopback port 8000 with `photos.unclecheah.com/` as the document root and [dev/router.php](dev/router.php) as the local router. Development and preview share the same PHP service. The gallery reserves each tile from the listing dimensions before loading. Up to six thumbnails load concurrently, with visible tiles prioritised over those within one extra viewport on either side. Each decoded image fades in independently.
 
 Use the PHP built-in server and Vite. XAMPP's Apache service is unnecessary for this design. Bind development services to loopback only. The ports below are illustrative and configurable.
 
@@ -38,6 +38,23 @@ The Viewer Vite server forwards `/api/`, `/data/`, `/config/` and `/images/` to 
 The local viewer router maps `/data/photos/` and `/data/thumbnails/` to the two configured output directories. Use the same logical URLs as production, including correct media types and byte-range responses for video seeking. This avoids an extra copy into Vite or a dependency on Apache aliases.
 
 The [PHP development server](https://www.php.net/manual/en/features.commandline.webserver.php) handles requests in a single process by default. Its multi-worker option is unavailable on Windows. Run long manager operations in a separate PHP CLI worker and let the UI read progress from local state. Avoid holding a web request open for a conversion or upload. Check local gallery responsiveness during large video requests before adopting additional services.
+
+### Local media paths
+
+Without a private settings file, Vite seeds `dev/sample-data/` once from the review assets. The two local directories hold WebP photos, silent MP4 stills and WebP thumbnails. Existing sample directories are left alone on restart. The sample, the seed script and the development router stay outside the Viewer build.
+
+To browse generated files elsewhere, create the ignored file `manager/config/manager.local.json` with absolute paths to separate output directories. For example, on Windows use forward slashes in JSON.
+
+```json
+{
+	"paths": {
+		"photos": "D:/MyPhotos/data/photos",
+		"thumbnails": "D:/MyPhotos/data/thumbnails"
+	}
+}
+```
+
+Reload the gallery after a change. The local router reads these paths on each request. If a file exists with invalid or unavailable paths, the service reports an error instead of silently changing collections. The optional `paths.originals` is checked for overlap when supplied. The router never lists or serves that path. Only the manager will need it. Keep each output tree dedicated to its generated files.
 
 ## Storage and deployment
 
@@ -73,7 +90,17 @@ Target a collection of hundreds of items, with up to about 300 direct items in o
 5. Return breadcrumbs, visible album names and covers, immediate album counts, recursive media counts and direct media entries. Include each item's filename, type, relative URLs and thumbnail pixel dimensions so the browser can reserve space immediately.
 6. Load individual files directly from the public data directories. Keep full-size media out of listing responses. Use a file revision in asset URLs to refresh changed items without invalidating all thumbnails.
 
-The public service exposes read-only browsing. Direct link settings control the navigation experience. They provide no access restrictions.
+The public [GET endpoint](photos.unclecheah.com/api/list.php) accepts `/api/list.php?folder=Trips/Japan`. An omitted or empty folder selects the root. The JSON has `breadcrumbs`, `albums` and `media` arrays. Album and breadcrumb paths are relative to the root. Media URLs include a revision based on modification time and byte size. The service returns 404 for missing, hidden, invalid or empty subfolders and 503 for unavailable storage. A valid empty root returns three empty arrays.
+
+The Viewer uses `?folder=Trips/Japan` for direct links. Set `navigation.directFolderLinks` to `false` in the public settings to ignore incoming folder links and keep folder names out of the address bar. History still works within the tab. The service and published media remain public.
+
+### Enlarged photos
+
+The `media` query parameter carries the full relative published filename, for example `?media=Trips/Japan/3+Garden+lantern.webp`. The Viewer loads its containing folder and matches the name against the live listing. Only URLs returned for listed photos can be opened. A missing photo returns to the containing gallery with a message. A failed image request offers retry.
+
+`navigation.directMediaLinks` and `navigation.wraparound` default to true. Disabling media links leaves the folder URL unchanged during viewing and ignores incoming media links. Folder links have a separate switch. Opening the overlay creates one history entry in a top-level tab. Switching photos replaces that entry. Embedded review frames replace their current entry to avoid navigating sibling frames.
+
+The enlarged viewer requests the published image and keeps at most one adjacent photo on each side ready. A blocking wait uses WaitOverlay after 200ms. Zoom is relative to the initial fitted dimensions. The `zoom.max` and `zoom.step` multipliers default to 8 and 1.5 and must both exceed 1.
 
 ### Pairing convention
 

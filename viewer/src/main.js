@@ -4,7 +4,7 @@ import './viewer.css';
 import { WaitOverlay } from '../../shared/WaitOverlay/WaitOverlay.js';
 import { loadSettings } from './settings.js';
 import { ThemePicker } from './ThemePicker.js';
-import { SampleGallery } from './sample/SampleGallery.js';
+import { FolderBrowser } from './navigation/FolderBrowser.js';
 
 async function start() {
 	const wait = new WaitOverlay({ logoUrl: '/images/uc-marble-sm.png' });
@@ -20,9 +20,11 @@ async function start() {
 			document.documentElement.style.setProperty('--' + name, settings.layout[name] + 'px');
 		}
 		new ThemePicker(settings);
-		new SampleGallery();
 		document.getElementById('viewer').hidden = false;
+		const browser = new FolderBrowser(settings, wait);
+		await browser.start();
 	} catch (error) {
+		document.getElementById('viewer').hidden = true;
 		const message = document.getElementById('error');
 		message.querySelector('p').textContent = error.message;
 		message.hidden = false;

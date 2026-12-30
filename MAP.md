@@ -1,13 +1,14 @@
 # Project map
 
-**Status** — Stage 1 Viewer, awaiting design review. The sample views are static. Live directories, full-size media and Photo Manager are still planned.
+**Status** — Stage 4 Viewer, awaiting enlarged photo review. Stages 1–3 are approved. Mixed navigation, playback and Photo Manager remain planned.
 
 ## Local review
 
 Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm and PHP CLI must be on the path. Run `npm --prefix viewer run dev` to start both the gallery and the public runtime file server. Stop with Ctrl+C.
 
-- [Gallery](http://localhost:5173/) opens the Japan sample. Select the UC logo or Trips to inspect the sample parent views. The four destination covers and twelve images illustrate the styling only.
-- [Phone widths and WaitOverlay](http://localhost:5173/review.html) shows the gallery in 320px and 390px frames. The button demonstrates a three-second blocking wait.
+- [Gallery](http://localhost:5173/) opens the live root. With the sample data, follow Trips to [Japan](http://localhost:5173/?folder=Trips/Japan) and its four destinations. See [local media paths](ARCHITECTURE.md#local-media-paths) to browse other generated media.
+- [Review page](http://localhost:5173/review.html) opens a portrait and a panorama in 320px and 390px frames. It includes a three-second WaitOverlay demo and links for a single photo, folder errors, scrolling, slow loading, retry, 300 items and conditional headings. The sample links assume the seeded directory names.
+- Run `npm --prefix viewer test` for the layout, enlarged photos and PHP integration checks. Tests use temporary collections and loopback servers on automatically selected ports.
 - Run `npm --prefix viewer run build` to regenerate only `viewer/dist/`. With the dev server stopped, run `npm --prefix viewer run preview` for the built gallery on port 4173. Both modes reserve port 8000 for PHP.
 
 ## Existing files
@@ -15,6 +16,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | Path | Purpose |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Working agreement and project requirements |
+| [HANDOVER.md](HANDOVER.md) | Stage 4 review checkpoint, local restart instructions and context for the next conversation |
 | [ROADMAP.md](ROADMAP.md) | Eight stages and owner review checkpoints |
 | [MAP.md](MAP.md) | Current inventory and planned ownership of components |
 | [DESIGN.md](DESIGN.md) | Viewer and manager interactions, layout and acceptance checks |
@@ -23,7 +25,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | [misc/wait-overlay.css](misc/wait-overlay.css) | Supplied spinner, fades and reduced-motion styles |
 | [misc/uc-marble-sm.png](misc/uc-marble-sm.png) | Original UC logo for the header and WaitOverlay |
 
-## Stage 1 components
+## Viewer components
 
 | Path | Responsibility |
 | --- | --- |
@@ -32,11 +34,34 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | [viewer/index.html](viewer/index.html) and [viewer/src/viewer.css](viewer/src/viewer.css) | Gallery shell, sticky header, theme controls, minimum width and footer |
 | [viewer/src/main.js](viewer/src/main.js) and [settings.js](viewer/src/settings.js) | Startup, runtime configuration validation, delayed spinner and failure handling |
 | [viewer/src/ThemePicker.js](viewer/src/ThemePicker.js) | Theme previews, selection and local preference |
-| [SampleGallery.js](viewer/src/sample/SampleGallery.js), [sample.css](viewer/src/sample/sample.css) and [japan.png](viewer/src/sample/japan.png) | Temporary composition and generated travel sample sheet. Replace before live gallery integration. |
-| [viewer/review.html](viewer/review.html) | Development-only narrow screen and spinner checks |
+| [FolderBrowser.js](viewer/src/navigation/FolderBrowser.js) and [routes.js](viewer/src/navigation/routes.js) | Live listings, history, independent folder and photo links, scroll restoration and overlay selection |
+| [PhotoViewer.js](viewer/src/enlarged/PhotoViewer.js) and [photo-viewer.css](viewer/src/enlarged/photo-viewer.css) | Native modal in index.html, dimmed gallery, black fullscreen backdrop, natural-size limits, controls, keyboard, focus restoration, fades and reduced motion |
+| [PhotoGestures.js](viewer/src/enlarged/PhotoGestures.js) and [PhotoTransform.js](viewer/src/enlarged/PhotoTransform.js) | Pointer capture, swipe, double-tap, wheel, pinch, fitted dimensions, zoom and pan bounds |
+| [PhotoLoader.js](viewer/src/enlarged/PhotoLoader.js) and [sequence.js](viewer/src/enlarged/sequence.js) | Published images, adjacent preloads, stale results, delayed spinner, retry and wraparound boundaries |
+| [Breadcrumbs.js](viewer/src/navigation/Breadcrumbs.js) | Responsive folder path, current name and overflow menu |
+| [scenarios.js](viewer/src/sample/scenarios.js) | Development-only delays, retry, large collection and heading checks using live listings |
+| [Gallery.js](viewer/src/gallery/Gallery.js) and [gallery.css](viewer/src/gallery/gallery.css) | Cards, labels, responsive positioning, scroll anchoring, video badges, placeholders and transitions |
+| [layout.js](viewer/src/gallery/layout.js) | Album columns, justified row geometry, headings and formatted counts |
+| [ThumbnailLoader.js](viewer/src/gallery/ThumbnailLoader.js) | Viewport observation, bounded queue, decoding, retry and cleanup |
+| [layout.test.js](viewer/test/layout.test.js) | Node tests for geometry, ordering, counts and headings |
+| [enlarged.test.js](viewer/test/enlarged.test.js) | URL switches, navigation, zoom geometry, simulated touch input, preloads and failed requests |
+| [viewer/review.html](viewer/review.html) | Development-only navigation, layout, loading and spinner checks |
 | [WaitOverlay.js](shared/WaitOverlay/WaitOverlay.js) and [wait-overlay.css](shared/WaitOverlay/wait-overlay.css) | Reusable Vite component copied from the supplied reference with a runtime logo setter |
 | [viewer.json](photos.unclecheah.com/config/viewer.json) and [UC logo](photos.unclecheah.com/images/uc-marble-sm.png) | Public runtime files outside Vite output |
-| `viewer/dist/` | Generated review build. The sample sheet is included and the phone review page is excluded. |
+| `viewer/dist/` | Generated Viewer build. Runtime files, samples, review page and PHP stay separate. |
+
+## PHP and local media
+
+| Path | Responsibility |
+| --- | --- |
+| [list.php](photos.unclecheah.com/api/list.php) | Public hosted entry point using the subdomain’s data directories |
+| [GalleryApi.php](photos/GalleryApi.php) | Shared read-only JSON response and error handling |
+| [MediaRoots.php](photos/MediaRoots.php) | Private root resolution, safe path components and recognised media types |
+| [DirectoryReader.php](photos/DirectoryReader.php) | Live thumbnail traversal, pairing, dimensions, revisions, natural sorting, covers and totals |
+| [router.php](dev/router.php) and [LocalMedia.php](dev/LocalMedia.php) | Local PHP routing, settings, generated files, MIME types and single byte ranges |
+| `manager/config/manager.local.json` | Optional private, ignored [path settings](ARCHITECTURE.md#local-media-paths). Processing and deployment settings are planned. |
+| [seed.mjs](dev/seed.mjs), [WebP tiles](viewer/src/sample/tiles/) and [MP4 clips](dev/clips/) | Create the ignored `dev/sample-data/` collection on first local launch without private settings. The three silent one-second clips hold the matching train, koi and waterfall stills. |
+| [listings.test.js](viewer/test/listings.test.js) | Integration tests for hosted and local PHP, generated file changes, navigation data, path boundaries and media requests |
 
 <details>
 <summary>Sample image provenance and generation prompt</summary>
@@ -50,20 +75,20 @@ The built-in image generator produced [japan.png](viewer/src/sample/japan.png) f
 > ROW 4: 1 golden pavilion shimmering in sun across mirror pond, 2 red shrine on rocky seaside, 3 closeup of two round glowing orange hanging lanterns at dusk, 4 seascape with red torii standing alone in still sea against purple pastel sunset.
 > No extra tiles. A precise contact sheet 4 x 4 with no spaces.
 
+For Stage 2, the built-in generator supplied the additional portrait and panorama sheet. Its six cells and the sixteen original cells are stored as [individual WebP samples](viewer/src/sample/tiles/). The supplementary prompt follows.
+
+> Use case: photorealistic-natural. A perfectly square texture atlas for a web gallery, 6 edge-to-edge beautiful realistic Japan travel photographs WITHOUT GAPS, gutters, typography, watermark, margins or borders. Square canvas. Perfectly aligned, precisely at the specified percentages. Top HALF of canvas: FOUR vertical portrait photographs side by side, each exactly 25% of canvas width and 50% canvas height. Portrait 1 a square wooden Japanese lantern glowing orange with softly out of focus green foliage in an old garden, portrait 2 a tall waterfall among lush summer moss with a traditional pagoda to the side at Nachi falls, portrait 3 a pair of vibrant vermilion traditional Japanese umbrellas leaning on a wall with sunlight, portrait 4 looking up at the white Tokyo tower against an orange pink warm sunset. Then BOTTOM HALF contains exactly TWO wide panoramic full-width photographs stacked on top of each other, each 100 percent canvas width and one quarter canvas height. From 50% to 75% height: panoramic view of the lakes of Mount Fuji at sunrise, snowcapped peak dead center, reflective still water, warm light on the peak and soft pink cherry tree branches on right. From 75% to 100% height: wide scenic vista of tranquil tropical turquoise clear waters of Okinawa, sandy remote cove, rich green headlands, clean summer sky. Luminous photographic quality rich colours, professional natural light, sharp fine detail. Full bleed, no dividers, no text.
+
 </details>
 
 ## Planned application directories
 
 | Path | Responsibility | Destination |
 | --- | --- | --- |
-| `photos.unclecheah.com/api/` | Thin public PHP entry point | Public subdomain API |
-| `photos/` | Private PHP gallery logic and filesystem access | Hosting account's private `photos/` folder |
-| `dev/` | Local routing and service startup for localhost | Local only |
 | `manager/viewer/` | Separate Vite project for the local control panel | Local only |
 | `manager/public/` | Local PHP entry point for the manager | Local only |
 | `manager/cli/` | Manual commands and job worker | Local only |
 | `manager/src/` | Shared PHP processing, upload and website deployment services | Local only |
-| `manager/config/manager.local.json` | Local paths, processing, connection references and deployment settings | Private, local only |
 | `manager/storage/` and `manager/temp/` | SQLite history, job progress, logs and working files | Private, local only |
 
 The planned directory names are proposals. Keep the hosted public and private roots distinct. Never deploy the project root wholesale.

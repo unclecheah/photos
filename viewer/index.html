@@ -13,7 +13,7 @@
 		<header class="sticky-top">
 			<div class="frame bar d-flex align-items-center">
 				<nav aria-label="Breadcrumb" class="d-flex align-items-center flex-grow-1">
-					<a class="home" href="#home" aria-label="Gallery home"><img width="38" height="38" alt=""></a>
+					<a class="home" href="/" data-folder="" aria-label="Gallery home"><img width="38" height="38" alt=""></a>
 					<ol id="path" class="d-flex align-items-center list-unstyled m-0"></ol>
 				</nav>
 				<div class="position-relative">
@@ -27,7 +27,8 @@
 				</div>
 			</div>
 		</header>
-		<main class="frame flex-grow-1" id="gallery"></main>
+		<p class="frame mt-3 mb-0" id="media-message" role="status" hidden>This photo is unavailable.</p>
+		<main class="frame flex-grow-1" id="gallery" tabindex="-1"></main>
 		<footer class="frame text-center"></footer>
 	</div>
 	<div id="error" class="frame py-5" role="alert" hidden>
@@ -35,6 +36,29 @@
 		<p></p>
 		<a class="btn btn-secondary" href="">Try again</a>
 	</div>
+	<dialog id="photo-viewer" aria-label="Photo viewer">
+		<div class="photo-stage"></div>
+		<div class="fullscreen-notice" role="status" hidden>Fullscreen is unavailable in this browser.</div>
+		<div class="photo-bar photo-controls">
+			<div class="photo-info" aria-live="polite" aria-atomic="true">
+				<span class="photo-position"></span>
+				<span class="photo-name"></span>
+			</div>
+			<button data-action="fullscreen" aria-label="Fullscreen" title="Fullscreen"><i class="bi bi-fullscreen"></i></button>
+			<button data-action="close" aria-label="Close" title="Close (Esc)" autofocus><i class="bi bi-x-lg"></i></button>
+		</div>
+		<button class="photo-arrow photo-controls" data-action="previous" aria-label="Previous photo" title="Previous photo (←)"><i class="bi bi-chevron-left"></i></button>
+		<button class="photo-arrow photo-controls" data-action="next" aria-label="Next photo" title="Next photo (→)"><i class="bi bi-chevron-right"></i></button>
+		<div class="photo-zoom photo-controls">
+			<button data-action="out" aria-label="Zoom out" title="Zoom out (−)"><i class="bi bi-dash-lg"></i></button>
+			<button data-action="reset" aria-label="Reset zoom" title="Reset zoom (0)"><i class="bi bi-aspect-ratio"></i><span>100%</span></button>
+			<button data-action="in" aria-label="Zoom in" title="Zoom in (+)"><i class="bi bi-plus-lg"></i></button>
+		</div>
+		<div class="photo-error" role="alert" hidden>
+			<p>Unable to load this photo</p>
+			<button data-action="retry">Try again</button>
+		</div>
+	</dialog>
 	<noscript>This gallery needs JavaScript to display photos.</noscript>
 	<script type="module" src="/src/main.js"></script>
 </body>

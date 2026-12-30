@@ -6,6 +6,12 @@
 	--accent: #8dbbff;
 	--line: color-mix(in srgb, var(--text) 16%, transparent);
 	--gutter: clamp(14px, 2.6vw, 44px);
+	--header-height: 56px;
+	--section-size: 1.125rem;
+	--album-size: .9375rem;
+	--label-size: .875rem;
+	--detail-size: .75rem;
+	--count-size: .6875rem;
 	--maxWidth: 1600px;
 	--gap: 6px;
 	--radius: 6px;
@@ -13,6 +19,7 @@
 
 body {
 	margin: 0;
+	font-size: var(--label-size);
 	background: var(--background);
 	color: var(--text);
 }
@@ -36,12 +43,14 @@ body {
 }
 
 header {
+	height: var(--header-height);
+	flex-shrink: 0;
 	background-color: var(--background);
 	border-bottom: 1px solid var(--line);
 }
 
 .bar {
-	min-height: clamp(62px, 5.8vw, 82px);
+	height: 100%;
 	gap: 12px;
 }
 
@@ -55,7 +64,7 @@ nav, #path, #path li {
 	place-items: center;
 	width: 42px;
 	height: 42px;
-	margin-right: clamp(12px, 1.5vw, 24px);
+	margin-right: 12px;
 	border-radius: var(--radius);
 }
 
@@ -70,22 +79,73 @@ a {
 }
 
 #path {
-	font-size: clamp(1rem, 1.4vw, 1.25rem);
+	flex: 1 1 0;
 	font-weight: 550;
 }
 
 #path li {
-	overflow: hidden;
-	text-overflow: ellipsis;
+	flex: none;
 	white-space: nowrap;
 }
 
-#path a {
+#path li:last-child:not(.overflow-path) {
+	flex-shrink: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+#path a, #path button {
 	color: var(--muted);
 }
 
+#path button {
+	background: transparent;
+	border: 0;
+	padding: 0;
+	font: inherit;
+	border-radius: var(--radius);
+}
+
+#path .overflow-path > button {
+	width: 38px;
+	height: 38px;
+	background: var(--surface);
+	font-size: 1.15rem;
+}
+
+#path .overflow-path i {
+	margin: 0;
+	color: inherit;
+}
+
+header #folder-path {
+	left: var(--gutter);
+	right: auto;
+	top: calc(100% + 1px);
+	width: min(360px, 100% - 2 * var(--gutter));
+	transform-origin: top left;
+}
+
+#folder-path > :is(a, button, span) {
+	display: block;
+	width: 100%;
+	padding: 10px;
+	text-align: left;
+	white-space: normal;
+	overflow-wrap: anywhere;
+	border-radius: var(--radius);
+}
+
+#folder-path > :is(a, button):hover {
+	background: var(--line);
+}
+
+#viewer #gallery:focus {
+	outline: none;
+}
+
 #path i {
-	margin-inline: clamp(10px, 1vw, 16px);
+	margin-inline: 10px;
 	color: var(--muted);
 	font-size: .78em;
 }
@@ -101,12 +161,12 @@ a {
 	font-size: 1.3rem;
 }
 
-#theme-button:is(:hover, [aria-expanded="true"]), #path a:hover {
+#theme-button:is(:hover, [aria-expanded="true"]), #path :is(a, button):hover {
 	color: var(--accent);
 	border-color: currentColor;
 }
 
-#theme-picker {
+:is(#theme-picker, #folder-path) {
 	position: absolute;
 	top: calc(100% + 8px);
 	right: 0;
@@ -121,14 +181,14 @@ a {
 	transform-origin: top right;
 }
 
-#theme-picker[inert] {
+:is(#theme-picker, #folder-path)[inert] {
 	opacity: 0;
 	transform: translateY(-5px);
 	visibility: hidden;
 }
 
 #theme-heading {
-	font-size: 1rem;
+	font-size: var(--label-size);
 	margin: 4px 10px 10px;
 }
 
@@ -184,9 +244,9 @@ a {
 	box-shadow: none;
 }
 
-#gallery :is(h1, h2) {
-	margin-block: clamp(18px, 2vw, 32px) clamp(10px, 1.1vw, 16px);
-	font-size: clamp(1.28rem, 2vw, 1.875rem);
+#gallery :is(h1, h2), #error h1 {
+	margin-block: 18px 10px;
+	font-size: var(--section-size);
 	font-weight: 600;
 	letter-spacing: -.025em;
 }
@@ -194,7 +254,7 @@ a {
 footer {
 	padding-block: 22px;
 	color: var(--muted);
-	font-size: .875rem;
+	font-size: var(--detail-size);
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -202,7 +262,7 @@ footer {
 		transition: color .2s, background-color .2s, border-color .2s;
 	}
 
-	#theme-picker {
+	#theme-picker, #folder-path {
 		transition: opacity .16s, transform .16s, visibility .16s, background-color .2s;
 	}
 

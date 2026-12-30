@@ -5,7 +5,7 @@ The public Viewer browses a photo and video collection. Photo Manager builds and
 ## Working agreement
 
 - Ask before making changes. Ask specific questions about material gaps or conflicting requirements. Carry forward decisions the user has already made.
-- Follow [ROADMAP.md](ROADMAP.md). Stage 1 is approved for implementation. Stop for review after each stage and wait for explicit approval before advancing.
+- Follow [ROADMAP.md](ROADMAP.md). Stages 1–3 are approved. Stage 4 is implemented and awaiting review. Stop for review after each stage and wait for explicit approval before advancing.
 - Keep [MAP.md](MAP.md) current as files and responsibilities change. Distinguish planned components from existing ones.
 - Use [DESIGN.md](DESIGN.md) for interactions and visual details. Use [ARCHITECTURE.md](ARCHITECTURE.md) for paths, settings, media handling and deployment.
 - Keep components small and reusable. Use classes for maintainability, tabs for indentation and async/await in preference to promise chains.

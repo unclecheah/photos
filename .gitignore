@@ -4,4 +4,5 @@ manager/viewer/dist/
 manager/storage/
 manager/temp/
 manager/config/manager.local.json
+dev/sample-data/
 *.log
