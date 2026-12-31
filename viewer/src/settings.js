@@ -1,11 +1,13 @@
 export const paletteKeys = ['background', 'surface', 'text', 'muted', 'accent'];
 
 export async function loadSettings() {
-	const response = await fetch('/config/viewer.json', { cache: 'no-store' });
+	const response = await fetch('./config/viewer.json', { cache: 'no-store' });
 	if (!response.ok) throw new Error('Check that the public viewer.json file is available.');
 
 	const config = await response.json();
-	return validateSettings(config);
+	validateSettings(config);
+	config.branding.logo = '.' + config.branding.logo;
+	return config;
 }
 
 export function validateSettings(config) {

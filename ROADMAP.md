@@ -10,22 +10,20 @@ Finish one stage at a time. At each checkpoint, update [MAP.md](MAP.md), test th
 - [x] **2. Gallery layout and loading** — Approved. Responsive album cards, common-height justified rows, side trimming, progressive loading, shimmer, lazy loading, video indicators and filename hover.
 - [x] **3. PHP and directory navigation** — Approved. External media paths, live listings, hidden-folder rules, covers, counts, sorting, history, scroll restoration and configurable direct folder links.
 - [x] **4. Enlarged photos** — Approved. Overlay, navigation, zoom, pan, controls, wraparound, preloading and direct photo links.
-- [x] **5. Video and Viewer completion** — Built and tested locally, awaiting owner review. Configurable dimming, mixed navigation, video links, playback, volume, seeking, autoplay fallback and production build checks.
+- [x] **5. Video and Viewer completion** — Approved. Configurable dimming, mixed navigation, video links, playback, volume, seeking, autoplay fallback and production build checks.
 
 ## Local Photo Manager
 
-- [ ] **6. Manager and change detection** — Set up the local UI, PHP CLI, SQLite, settings and read-only scans. Review the reported changes and unavailable sources before allowing file operations.
-- [ ] **7. Generation and local sync** — Process images and video, strip private metadata, generate thumbnails, verify outputs and remove obsolete managed derivatives. Review quality, recovery and deletion on a test collection.
-- [ ] **8. Upload and deployment** — Verify the host connection, incremental transfers, removals, retries and separate website deployment. Obtain explicit approval before publishing to production.
+- [x] **6. Manager and change detection** — Approved. Dedicated local UI, PHP CLI, SQLite, private settings, read-only scans and history.
+- [x] **7. Generation and local sync** — Approved. Incremental image and video processing, metadata removal, thumbnails, output verification, recovery and local cleanup.
+- [x] **8. Upload and deployment** — Implemented and tested, awaiting owner review. Incremental media sync, protected removals, retry, destination verification and independent website deployment. Published samples to the approved test folder only.
 
-## Stage 5 review
+## Stage 8 review
 
-[Open the gallery](http://localhost:5173/) · [Compare phone widths and preview WaitOverlay](http://localhost:5173/review.html) · [Restart instructions](MAP.md#local-review)
+[Hosted gallery](https://test.unclecheah.com/photos-review/) · [Deploy Website](http://localhost:5174/#deploy) · [Scan & Sync](http://localhost:5174/#scan) · [History](http://localhost:5174/#history) · [Restart instructions](MAP.md#local-review)
 
-The [Japan album](http://localhost:5173/?folder=Trips/Japan) contains 15 photos and three videos in one sequence. The [train sample](http://localhost:5173/?media=Trips/Japan/4+Spring+train.mp4) has 12 seconds of quiet synthetic sound and a moving white line at the bottom. The other two are one-second silent stills. See [external path setup](ARCHITECTURE.md#local-media-paths) to use another generated collection.
-
-- [ ] Open the train and check sound, mute, volume, pause, seeking and replay. If the browser blocks autoplay with sound, use Unmute or Play.
-- [ ] Move between the [portrait](http://localhost:5173/?media=Trips/Japan/3+Garden+lantern.webp), train and following photo. Check that zoom resets and audio stops immediately on leaving the train.
-- [ ] Review the 82% dimming and solid black fullscreen background. Confirm that small media stay at natural size. Adjust `overlay.dimFactor` in [viewer.json](photos.unclecheah.com/config/viewer.json) and reload to change the dimming.
-- [ ] Check Back, Escape and Close for focus and scroll restoration. Try [one video](http://localhost:5173/?media=Trips/Japan/Kyoto/Day+3/Spring+train.mp4) and [video-only navigation](http://localhost:5173/?folder=Trips/Japan&sample=videos).
-- [ ] Approve Stage 5 or request adjustments before Stage 6.
+- [ ] Check Kyoto, Tokyo and Wakayama. Expect 14 photos and three videos in total. Open the [train video](https://test.unclecheah.com/photos-review/?media=Tokyo%2Ftrain.mp4), seek and navigate to the adjacent photo. Close it and use the UC logo to return to the review gallery.
+- [ ] In Deploy Website, confirm **Local rehearsal** and choose **Check connection**. Select Viewer settings alone and choose **Preview changes**. Expect one matched file on this machine. **Deploy locally** updates only the rehearsal folder.
+- [ ] In Scan & Sync, run **Verify destination** with the sample. Expect 34 matched, zero pending. **Preview uploads** shows the transfer plan without writing. **Sync** also runs local generation.
+- [ ] Open History to compare [hosted deployment](http://localhost:5174/#report/19), [interrupted upload](http://localhost:5174/#report/20) and [successful retry](http://localhost:5174/#report/21). The retry matched 27 files and transferred seven.
+- [ ] Review [connection and publication rules](ARCHITECTURE.md#connection-and-review-site) and the [disposable tests](manager/test/deployment.test.js) for deletion and ownership protection. Approve Stage 8 or request adjustments. Any production publication requires separate explicit approval.

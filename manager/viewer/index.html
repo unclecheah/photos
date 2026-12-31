@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>Photo Manager</title>
+	<link rel="icon" href="/api/logo">
+	<script type="module" src="/src/main.js"></script>
+</head>
+<body>
+	<aside class="sidebar">
+		<a class="brand" href="#dashboard"><img src="/api/logo" alt="UC">Photo Manager</a>
+		<nav aria-label="Manager">
+			<a href="#dashboard"><i class="bi bi-grid"></i>Dashboard</a>
+			<a href="#scan"><i class="bi bi-arrow-repeat"></i>Scan &amp; Sync</a>
+			<a href="#processing"><i class="bi bi-sliders"></i>Processing</a>
+			<a href="#history"><i class="bi bi-clock-history"></i>History</a>
+			<a href="#deploy"><i class="bi bi-cloud-arrow-up"></i>Deploy Website</a>
+			<a href="#settings"><i class="bi bi-gear"></i>Settings</a>
+		</nav>
+		<div class="local"><i class="bi bi-pc-display-horizontal"></i>Local only</div>
+	</aside>
+	<main>
+		<header>
+			<div><div class="collection"></div><h1>Dashboard</h1></div>
+			<button class="btn btn-primary" id="scan" disabled><i class="bi bi-upc-scan"></i>Scan originals</button>
+		</header>
+		<div id="error" role="alert" hidden></div>
+		<div id="notice" role="status" hidden></div>
+		<div id="content"></div>
+	</main>
+	<dialog id="preview" aria-labelledby="preview-title">
+		<div class="heading"><h2 id="preview-title"></h2><form method="dialog"><button class="btn-close btn-close-white" aria-label="Close"></button></form></div>
+		<div class="preview-body"></div>
+	</dialog>
+</body>
+</html>

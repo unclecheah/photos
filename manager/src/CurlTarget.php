@@ -1,0 +1,193 @@
+<?php
+declare(strict_types=1);
+
+namespace Manager;
+
+use RuntimeException;
+
+// Reuse the control and readback connection. Paths start at the configured account home.
+final class CurlTarget extends TransferTarget
+{
+	private \CurlHandle $handle;
+	private array $options;
+	private string $base;
+	private string $home;
+	private bool $ssh;
+	private array $folders = [];
+	private array $roots;
+
+	public function __construct(array $config)
+	{
+		$this->ssh = $config['protocol'] === 'sftp';
+		$this->roots = ($config['site'] ?? '') === Destinations::PUBLIC_ROOT
+			? [Destinations::PUBLIC_ROOT, Destinations::PRIVATE_ROOT] : ['test.unclecheah.com', 'photos-test'];
+		$host = $config['host'] ?? '';
+		$port = $config['port'] ?? ($this->ssh ? 22 : 21);
+		$home = $config['home'] ?? '';
+		$user = $config['user'] ?? '';
+		if (!extension_loaded('curl')) throw new RuntimeException('Enable PHP cURL for file transfers.');
+		if (!filter_var($host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME) || !is_int($port) || $port < 1 || $port > 65535
+			|| !preg_match('~^/(?:[A-Za-z0-9_-]+/)*[A-Za-z0-9_-]*$~D', $home) || !is_string($user) || $user === '') {
+			throw new RuntimeException('Check the private connection host, port, user and absolute account home.');
+		}
+		$this->home = rtrim($home, '/');
+		$name = $this->ssh ? $host : ($config['tlsName'] ?? $host);
+		if (!filter_var($name, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) throw new RuntimeException('Invalid TLS hostname.');
+		$this->base = ($this->ssh ? 'sftp://' : 'ftp://') . $name . ':' . $port . ($this->ssh ? '' : '/');
+		$this->handle = curl_init();
+		$this->options = [
+			CURLOPT_USERNAME => $user, CURLOPT_CONNECTTIMEOUT => 15, CURLOPT_LOW_SPEED_LIMIT => 1, CURLOPT_LOW_SPEED_TIME => 60,
+			CURLOPT_PROTOCOLS => $this->ssh ? CURLPROTO_SFTP : CURLPROTO_FTP, CURLOPT_FOLLOWLOCATION => false,
+			CURLOPT_RETURNTRANSFER => true, CURLOPT_PROXY => '',
+		];
+		if ($name !== $host) $this->options[CURLOPT_CONNECT_TO] = ["$name:$port:$host:$port"];
+		if ($this->ssh) {
+			$pin = rtrim(preg_replace('/^SHA256:/', '', $config['hostKey'] ?? ''), '=');
+			if (!defined('CURLOPT_SSH_HOST_PUBLIC_KEY_SHA256') || !preg_match('~^[A-Za-z0-9+/]{43}$~D', $pin)) {
+				throw new RuntimeException('Set connection.hostKey to the verified SHA256 SFTP host fingerprint.');
+			}
+			$this->options[CURLOPT_SSH_HOST_PUBLIC_KEY_SHA256] = $pin . '=';
+			if (isset($config['privateKey'])) {
+				if (!is_file($config['privateKey'])) throw new RuntimeException('Check the SSH private key reference.');
+				$this->options[CURLOPT_SSH_AUTH_TYPES] = CURLSSH_AUTH_PUBLICKEY;
+				$this->options[CURLOPT_SSH_PRIVATE_KEYFILE] = $config['privateKey'];
+				if (isset($config['passphraseEnv'])) $this->options[CURLOPT_KEYPASSWD] = self::secret($config['passphraseEnv']);
+			} else {
+				$this->options[CURLOPT_SSH_AUTH_TYPES] = CURLSSH_AUTH_PASSWORD;
+			}
+		} else {
+			$this->options += [
+				CURLOPT_USE_SSL => CURLUSESSL_ALL, CURLOPT_FTPSSLAUTH => CURLFTPAUTH_TLS,
+				CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_FTP_SKIP_PASV_IP => true,
+			];
+			if (isset($config['caFile'])) $this->options[CURLOPT_CAINFO] = $config['caFile'];
+			elseif (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) $this->options[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
+		}
+		if (!isset($this->options[CURLOPT_SSH_PRIVATE_KEYFILE])) {
+			$this->options[CURLOPT_PASSWORD] = self::secret($config['passwordEnv'] ?? '');
+		}
+	}
+
+	private static function secret(string $key): string
+	{
+		if (!preg_match('/^[A-Z_][A-Z0-9_]*$/iD', $key) || (string)getenv($key) === '') {
+			throw new RuntimeException('The configured credential environment variable is unavailable.');
+		}
+		return getenv($key);
+	}
+
+	private function request(string $relative, array $options = []): string
+	{
+		$url = $this->base . implode('/', array_map('rawurlencode', explode('/', $this->home . '/' . $relative)));
+		curl_reset($this->handle);
+		if (!curl_setopt_array($this->handle, $this->options + [CURLOPT_URL => $url]) || !curl_setopt_array($this->handle, $options)) {
+			throw new RuntimeException('Transfer options unavailable. Check the PHP cURL build.');
+		}
+		$result = curl_exec($this->handle);
+		if ($result === false) {
+			$code = curl_errno($this->handle);
+			throw new RuntimeException('Transfer failed (' . $code . '). ' . curl_strerror($code) . ' Check the connection and mapping.');
+		}
+		return (string)$result;
+	}
+
+	private function listing(string $dir): array
+	{
+		if (isset($this->folders[$dir])) return $this->folders[$dir];
+		$text = $this->request($dir === '' ? '' : "$dir/", $this->ssh ? [] : [CURLOPT_CUSTOMREQUEST => 'LIST -a']);
+		$files = [];
+		foreach (explode("\n", $text) as $line) {
+			$line = rtrim($line, "\r");
+			if ($line === '' || preg_match('/^total \d+$/D', $line)) continue;
+			if (!preg_match('/^([dl-])\S*\s+(?:\d+\s+)?\S+\s+\S+\s+\d+\s+\S+\s+\d+\s+(?:\d+:\d+|\d{4})\s(.*)$/D', $line, $match)) {
+				throw new RuntimeException('The transfer server returned an unsupported directory listing.');
+			}
+			$name = $match[1] === 'l' ? explode(' -> ', $match[2], 2)[0] : $match[2];
+			$files[$name] = $match[1];
+		}
+		return $this->folders[$dir] = $files;
+	}
+
+	public function check(): void
+	{
+		foreach ($this->roots as $i => $name) {
+			if ($i === 1 && !isset($this->listing('')[$name])) continue;
+			if (($this->listing('')[$name] ?? '') !== 'd') throw new RuntimeException("Expected an existing directory named $name in the configured account home.");
+			$this->listing($name);
+		}
+	}
+
+	private function argument(string $path): string
+	{
+		$name = $this->home . '/' . $path;
+		if (preg_match('/[\x00-\x1f\x7f]/', $name)) throw new RuntimeException('Invalid transfer name.');
+		return $this->ssh ? '"' . addcslashes($name, "\\\"") . '"' : $name;
+	}
+
+	private function command(array $commands, string $parent): void
+	{
+		unset($this->folders[$parent]);
+		$this->request('', [CURLOPT_NOBODY => true, CURLOPT_QUOTE => $commands]);
+	}
+
+	private function directory(string $path, bool $create): bool
+	{
+		$at = '';
+		foreach (explode('/', dirname($path)) as $part) {
+			$dir = $at === '' ? $part : "$at/$part";
+			$type = $this->listing($at)[$part] ?? null;
+			if (!$type && !$create) return false;
+			if (!$type && ($at !== '' || $part === $this->roots[1])) {
+				$this->command([($this->ssh ? 'mkdir ' : 'MKD ') . $this->argument($dir)], $at);
+				$type = $this->listing($at)[$part] ?? null;
+			}
+			if ($type !== 'd') throw new RuntimeException("Missing or unsafe directory $dir.");
+			$at = $dir;
+		}
+		return true;
+	}
+
+	public function hash(string $path): ?string
+	{
+		if (!$this->directory($path, false)) return null;
+		$kind = $this->listing(dirname($path))[basename($path)] ?? null;
+		if (!$kind) return null;
+		if ($kind !== '-') throw new RuntimeException("Not a regular remote file: $path");
+		$hash = hash_init('sha256');
+		$this->request($path, [CURLOPT_WRITEFUNCTION => static function ($curl, $bytes) use ($hash) {
+			hash_update($hash, $bytes);
+			return strlen($bytes);
+		}]);
+		return hash_final($hash);
+	}
+
+	protected function send(string $source, string $temp): void
+	{
+		$this->directory($temp, true);
+		$file = @fopen($source, 'rb');
+		if (!$file) throw new RuntimeException('Cannot open verified local file.');
+		// Keep upload callbacks and data-channel state separate from listing and readback.
+		$reader = $this->handle;
+		$this->handle = curl_init();
+		try {
+			$this->request($temp, [CURLOPT_UPLOAD => true, CURLOPT_INFILESIZE => filesize($source),
+				CURLOPT_READFUNCTION => static fn($curl, $unused, $size) => fread($file, $size)]);
+		} finally {
+			$this->handle = $reader;
+			fclose($file);
+			unset($this->folders[dirname($temp)]);
+		}
+	}
+
+	protected function rename(string $temp, string $path): void
+	{
+		$from = $this->argument($temp);
+		$to = $this->argument($path);
+		$this->command($this->ssh ? ["rename $from $to"] : ["RNFR $from", "RNTO $to"], dirname($path));
+	}
+
+	protected function delete(string $path): void
+	{
+		$this->command([($this->ssh ? 'rm ' : 'DELE ') . $this->argument($path)], dirname($path));
+	}
+}

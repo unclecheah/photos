@@ -1,8 +1,20 @@
 # Project map
 
-**Status** — Stage 5 Viewer, awaiting review. Stages 1–4 are approved. Photo Manager and deployment remain planned.
+**Status** — Stage 8 upload and deployment, awaiting review. Stages 1–7 are approved. [Test gallery](https://test.unclecheah.com/photos-review/) · [Deploy Website](http://localhost:5174/#deploy). Production remains untouched.
 
 ## Local review
+
+### Photo Manager
+
+- Install with `npm --prefix manager/viewer ci` from the project root. Use PHP CLI with PDO SQLite and mbstring. Start with `npm --prefix manager/viewer run dev` and open [Photo Manager](http://localhost:5174/). Vite starts the Manager API on loopback port 8001 and a CLI worker. Stop with Ctrl+C.
+- Without private settings the first Manager startup creates an isolated sample. See the [Stage 8 review](ROADMAP.md#stage-8-review) and [private settings](ARCHITECTURE.md#private-settings-and-scan-history).
+- Run `php manager/cli/manager.php scan` for a synchronous scan, `php manager/cli/manager.php status` for settings and recent jobs, or `php manager/cli/manager.php report 2` for a saved report by ID. Output is JSON. Failed and blocked scans return a nonzero exit code.
+- See [Processing](http://localhost:5174/#processing) and [tool setup](ARCHITECTURE.md#local-generation). CLI operations are `php manager/cli/manager.php generate`, `verify`, `rebuild-media` and `rebuild-thumbnail`. Generate includes local cleanup. The other three commands do not remove obsolete files.
+- Run `php manager/cli/manager.php check` for the destination, then use `build`, `plan-website frontend backend config branding` or `deploy frontend backend config branding`. Select one or more sections for preview and deployment. Install Viewer dependencies before building. Media commands are `plan-upload`, `verify-remote`, `upload` and `sync`. See [connection and review site](ARCHITECTURE.md#connection-and-review-site) for private enablement and the required remote write flag.
+- Run `python manager/test/loopback.py` for optional disposable FTPS and SFTP checks with PHP cURL and Python packages asyncssh, pyftpdlib and pyOpenSSL.
+- Run `npm --prefix manager/viewer test` for temporary collection tests and `npm --prefix manager/viewer run build` for the local frontend. With the Manager dev server stopped, `npm --prefix manager/viewer run preview` serves the build on port 4174.
+
+### Viewer
 
 Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm and PHP CLI must be on the path. Run `npm --prefix viewer run dev` to start both the gallery and the public runtime file server. Stop with Ctrl+C.
 
@@ -16,7 +28,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | Path | Purpose |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Working agreement and project requirements |
-| [HANDOVER.md](HANDOVER.md) | Stage 5 review checkpoint, local restart instructions and context for the next conversation |
+| [HANDOVER.md](HANDOVER.md) | Stage 8 review checkpoint, local restart instructions and context for the next conversation |
 | [ROADMAP.md](ROADMAP.md) | Eight stages and owner review checkpoints |
 | [MAP.md](MAP.md) | Current inventory and planned ownership of components |
 | [DESIGN.md](DESIGN.md) | Viewer and manager interactions, layout and acceptance checks |
@@ -61,7 +73,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | [MediaRoots.php](photos/MediaRoots.php) | Private root resolution, safe path components and recognised media types |
 | [DirectoryReader.php](photos/DirectoryReader.php) | Live thumbnail traversal, pairing, dimensions, revisions, natural sorting, covers and totals |
 | [router.php](dev/router.php) and [LocalMedia.php](dev/LocalMedia.php) | Local PHP routing, settings, generated files, MIME types and single byte ranges |
-| `manager/config/manager.local.json` | Optional private, ignored [path settings](ARCHITECTURE.md#local-media-paths). Processing and deployment settings are planned. |
+| `manager/config/manager.local.json` | Private, ignored [paths and processing settings](ARCHITECTURE.md#private-settings-and-scan-history). Includes the [private transfer profile](ARCHITECTURE.md#connection-and-review-site). |
 | [seed.mjs](dev/seed.mjs), [WebP tiles](viewer/src/sample/tiles/) and [MP4 clips](dev/clips/) | Create the ignored `dev/sample-data/` collection on first local launch without private settings. The 12-second train sample has a moving marker and quiet synthetic audio. Koi and waterfall are silent one-second stills. |
 | [listings.test.js](viewer/test/listings.test.js) | Integration tests for hosted and local PHP, generated file changes, navigation data, path boundaries and media requests |
 
@@ -83,17 +95,31 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 
 </details>
 
-## Planned application directories
+## Local Photo Manager
 
-| Path | Responsibility | Destination |
-| --- | --- | --- |
-| `manager/viewer/` | Separate Vite project for the local control panel | Local only |
-| `manager/public/` | Local PHP entry point for the manager | Local only |
-| `manager/cli/` | Manual commands and job worker | Local only |
-| `manager/src/` | Shared PHP processing, upload and website deployment services | Local only |
-| `manager/storage/` and `manager/temp/` | SQLite history, job progress, logs and working files | Private, local only |
+| File | Responsibility |
+| --- | --- |
+| [Manager package](manager/viewer/package.json) and [Vite config](manager/viewer/vite.config.js) | Separate frontend, local proxy, PHP service and worker lifecycle |
+| [index.html](manager/viewer/index.html), [main.js](manager/viewer/src/main.js) and [manager.css](manager/viewer/src/manager.css) | Navigation, local API calls, shared WaitOverlay, polling and responsive layout |
+| [Dashboard.js](manager/viewer/src/Dashboard.js), [Report.js](manager/viewer/src/Report.js) and [Settings.js](manager/viewer/src/Settings.js) | Totals, status, history, searchable reports, paths and output options |
+| [sample.mjs](manager/sample.mjs) | One-time private sample setup using existing review assets |
+| [index.php](manager/public/index.php) and [manager.php](manager/cli/manager.php) | Loopback-only API, CLI commands and queue worker |
+| [bootstrap.php](manager/src/bootstrap.php) and [Manager.php](manager/src/Manager.php) | Shared PHP service setup, settings and scan orchestration |
+| [Settings.php](manager/src/Settings.php) and [Roots.php](manager/src/Roots.php) | Private settings, validation, path separation and root identities |
+| [Inventory.php](manager/src/Inventory.php) and [Comparison.php](manager/src/Comparison.php) | Read-only traversal, fingerprints, output pairing, change detection and conflicts |
+| [History.php](manager/src/History.php) | SQLite progress, reports, comparison snapshots and locking in ignored `manager/storage/` |
+| [Processing.js](manager/viewer/src/Processing.js) | Manual processing actions, verification totals, removal details and previews |
+| [LocalSync.php](manager/src/LocalSync.php), [OutputTree.php](manager/src/OutputTree.php) and [OutputLedger.php](manager/src/OutputLedger.php) | Incremental plans, path checks, fingerprints, staged replacements, recovery and guarded cleanup |
+| [Generator.php](manager/src/Generator.php) and [Tools.php](manager/src/Tools.php) | Local preparation and placement, tool discovery and process execution |
+| [Images.php](manager/src/Images.php), [Videos.php](manager/src/Videos.php) and [VideoInfo.php](manager/src/VideoInfo.php) | Orientation, colour, privacy, video streams, frame extraction and validation |
+| [Transfers.js](manager/viewer/src/Transfers.js) | Destination, media actions, website section selection and transfer reports |
+| [Delivery.php](manager/src/Delivery.php), [Destinations.php](manager/src/Destinations.php) and [Website.php](manager/src/Website.php) | Operation checks, allowed paths, Viewer build and website preparation |
+| [Connection.php](manager/src/Connection.php), [TransferTarget.php](manager/src/TransferTarget.php), [LocalTarget.php](manager/src/LocalTarget.php) and [CurlTarget.php](manager/src/CurlTarget.php) | Test and production mappings, local rehearsal, verified replacements, FTPS and SFTP |
+| [Publisher.php](manager/src/Publisher.php) and [Publication.php](manager/src/Publication.php) | Transfer planning, ownership, ordering, retries, cleanup and separate SQLite publication records |
+| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfer, recovery, selection, deletion and protocol checks |
+| [Scanner tests](manager/test/manager.test.js), [generation tests](manager/test/generation.test.js) and [fixture.js](manager/test/fixture.js) | PHP integration checks with temporary folders and databases. Generation tests use the tools in private storage or on PATH. |
 
-The planned directory names are proposals. Keep the hosted public and private roots distinct. Never deploy the project root wholesale.
+The verified-file preview endpoint reuses the byte-range streamer in [LocalMedia.php](dev/LocalMedia.php). The Manager frontend build, storage, settings and all Manager services stay local.
 
 ## External media
 
@@ -108,8 +134,8 @@ Each local media path is configurable. The external generated `photos/` director
 ## How the parts fit together
 
 - **Browsing** — Viewer requests a folder listing from the public API. The private PHP reader inspects the live thumbnail tree. The browser requests the listed media directly.
-- **Publishing photos** — Manager UI or CLI starts a scan. Shared services compare originals against SQLite, generate derivatives and synchronise managed files.
-- **Deploying the website** — A separate manager action builds the Viewer and publishes selected application files. Media sync remains independent.
+- **Publishing photos** — Manager UI or CLI starts a scan. Shared services compare originals against SQLite. Generate updates local outputs and cleans up obsolete managed copies. Upload checks the destination, sends changes and removes obsolete managed copies. Sync combines generation and upload.
+- **Deploying the website** — Deploy Website prepares and publishes selected application sections. Media sync remains independent.
 - **Changing appearance** — Edit the public viewer settings or replace the runtime logo. Both remain outside the Vite bundle.
 
 ## Maintaining this map

@@ -1,0 +1,97 @@
+"""Optional real protocol checks. Requires asyncssh, pyftpdlib and pyOpenSSL."""
+import asyncio
+import datetime
+import json
+import logging
+import os
+from pathlib import Path
+import secrets
+import tempfile
+import threading
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'storage' / 'transfer-tests'))
+import asyncssh
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import rsa
+from pyftpdlib.authorizers import DummyAuthorizer
+from pyftpdlib.handlers import TLS_FTPHandler
+from pyftpdlib.servers import FTPServer
+
+password = secrets.token_urlsafe()
+
+class TestServer(asyncssh.SSHServer):
+	def password_auth_supported(self):
+		return True
+
+	def validate_password(self, username, value):
+		return username == 'tester' and value == password
+
+def start_ftp(home):
+	key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+	name = x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, 'localhost')])
+	now = datetime.datetime.now(datetime.timezone.utc)
+	certificate = (x509.CertificateBuilder().issuer_name(name).subject_name(name)
+		.public_key(key.public_key()).serial_number(x509.random_serial_number())
+		.not_valid_before(now - datetime.timedelta(minutes=1)).not_valid_after(now + datetime.timedelta(hours=1))
+		.add_extension(x509.SubjectAlternativeName([x509.DNSName('localhost')]), False)
+		.sign(key, hashes.SHA256()))
+	cert = home.parent / 'cert.pem'
+	private = home.parent / 'private.pem'
+	cert.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
+	private.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+	class Handler(TLS_FTPHandler):
+		authorizer = DummyAuthorizer()
+		certfile = str(cert)
+		keyfile = str(private)
+		tls_control_required = True
+		tls_data_required = True
+	Handler.authorizer.add_user('tester', password, str(home), perm='elradfmwMT')
+	server = FTPServer(('127.0.0.1', 0), Handler)
+	thread = threading.Thread(target=server.serve_forever, kwargs={'timeout': .1, 'handle_exit': False}, daemon=True)
+	thread.start()
+	return server, thread, dict(protocol='ftps', port=server.socket.getsockname()[1], caFile=str(cert), tlsName='localhost')
+
+async def exercise(profile, root):
+	script = r'''
+	require "manager/src/bootstrap.php";
+	$config = json_decode(getenv("TEST_CONNECTION"), true);
+	$remote = new Manager\CurlTarget($config);
+	$remote->check();
+	$path = "test.unclecheah.com/data/photos/旅行/Tester #1.jpg";
+	foreach (["one", "two"] as $value) {
+		$before = $remote->hash($path);
+		file_put_contents($argv[1], $value);
+		$hash = hash_file("sha256", $argv[1]);
+		$remote->put($argv[1], $path, $hash, $before);
+	}
+	$remote->remove($path, $hash);
+	'''
+	config = dict(host='127.0.0.1', user='tester', passwordEnv='TEST_PASSWORD', home='/', **profile)
+	proc = await asyncio.create_subprocess_exec('php', '-r', script, str(root / 'source'), cwd=Path(__file__).resolve().parents[2],
+		env={**os.environ, 'TEST_PASSWORD': password, 'TEST_CONNECTION': json.dumps(config)})
+	if await asyncio.wait_for(proc.wait(), 70):
+		raise RuntimeError(profile['protocol'] + ' failed')
+	print(profile['protocol'], 'verified upload, replacement, readback and removal')
+
+async def main():
+	logging.disable(logging.INFO)
+	with tempfile.TemporaryDirectory() as folder:
+		root = Path(folder)
+		home = root / 'home'
+		(home / 'test.unclecheah.com').mkdir(parents=True)
+		(home / 'photos-test').mkdir()
+		server, thread, profile = start_ftp(home)
+		try:
+			await exercise(profile, root)
+		finally:
+			server.close_all()
+			thread.join(2)
+		key = asyncssh.generate_private_key('ssh-ed25519')
+		async with await asyncssh.create_server(TestServer, '127.0.0.1', 0, server_host_keys=[key],
+				sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=str(home))) as listener:
+			await exercise(dict(protocol='sftp', port=listener.get_port(), hostKey=key.get_fingerprint()), root)
+
+if __name__ == '__main__':
+	asyncio.run(main())

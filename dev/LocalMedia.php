@@ -65,7 +65,7 @@ final class LocalMedia
 		self::stream($file, $mime);
 	}
 
-	private static function stream(string $file, string $mime): void
+	public static function stream(string $file, string $mime): void
 	{
 		$size = filesize($file);
 		$start = 0;

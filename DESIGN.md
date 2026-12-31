@@ -1,10 +1,10 @@
 # Viewer and Photo Manager design
 
-This is the design brief for the planned applications. [ARCHITECTURE.md](ARCHITECTURE.md) describes how the runtime settings, gallery listing and media pipeline support these interactions.
+This is the design brief for the applications. [ARCHITECTURE.md](ARCHITECTURE.md) describes how the runtime settings, gallery listing and media pipeline support these interactions.
 
 ## Gallery page
 
-**Stage 5 review** — The [local gallery](http://localhost:5173/) opens at the root of a live collection. Select a photo or video in [Japan](http://localhost:5173/?folder=Trips/Japan) or compare landscape and portrait videos on the [phone review page](http://localhost:5173/review.html). See [ROADMAP.md](ROADMAP.md) for the checklist.
+**Viewer** — The [local gallery](http://localhost:5173/) opens at the root of a live collection. Select a photo or video in [Japan](http://localhost:5173/?folder=Trips/Japan) or compare landscape and portrait videos on the [phone review page](http://localhost:5173/review.html). The Viewer is approved through Stage 5.
 
 Combine the separate album section of concept B with the varied thumbnail widths of concept C. Use a mobile-first layout. At widths below 320px retain the 320px layout and allow horizontal scrolling.
 
@@ -103,7 +103,11 @@ Do not include a slideshow, download button or camera metadata panel.
 
 ## Local Photo Manager
 
-Provide a dedicated Vite interface and matching PHP CLI operations. All work starts manually. Originals are organised in Windows Explorer.
+**Stage 8 review** — Open [Photo Manager](http://localhost:5174/). The dashboard shows original counts, source changes, missing outputs and name conflicts, with the latest report and current folder and profile summary. Scan & Sync has a manual scan button, an active file indicator, filename search and a result filter. History shows recent runs and opens saved reports. Settings edits paths and processing limits. Settings also shows the transfer destination. The private connection profile stays outside the browser.
+
+The [Processing page](http://localhost:5174/#processing) provides Generate, Verify and a choice of media or thumbnail rebuild. Generate includes a fresh scan and local cleanup. Show progress for the running job and offer retry after a failure. Reports list pending, verified, written and obsolete outputs, issues and successful removals. Open a verified media or thumbnail preview from the full report. If that version is no longer available, explain that verification is needed.
+
+The dedicated Vite interface and PHP CLI share the scanner and local processing services. All work starts manually. Originals are organised in Windows Explorer. Scan & Sync shows the active destination and offers Preview uploads, Upload, Sync and Verify destination. Deploy Website offers Check connection, Build Viewer only, Preview changes and deployment of any combination of Viewer, PHP backend, Viewer settings and Branding. The default Local rehearsal writes only on this computer. A remote write requires private enablement and confirmation. Review results by file and section, including matched, pending and protected files. History retains failed runs and retries separately.
 
 | Area | User task |
 | --- | --- |
@@ -112,7 +116,7 @@ Provide a dedicated Vite interface and matching PHP CLI operations. All work sta
 | Processing | Follow progress, inspect failures, retry work, verify outputs or rebuild a selected type of derivative. |
 | Deploy Website | Build the public Viewer and deploy selected frontend, backend, runtime configuration or branding changes independently of media. |
 | History | Inspect previous runs, including automatic removals. |
-| Settings | Manage local paths, output options and deployment settings together. Keep secrets out of the browser. |
+| Settings | Manage local paths and output options. Check the deployment destination. Keep secrets out of the browser. |
 
 Use the shared loading component for brief blocking actions. Long jobs show progress and remain observable while running. Scan alone makes no media changes. Clearly distinguish local generation, remote publication and website deployment.
 

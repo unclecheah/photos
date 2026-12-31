@@ -2,16 +2,16 @@
 
 The public Viewer and local Photo Manager have separate Vite projects. They share selected UI source at build time and operate independently. The public site needs PHP and a filesystem. Media processing, the SQLite manifest and upload tools stay on the development computer.
 
-See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stages 1–5 implement the Viewer shell, public settings, layout, thumbnail loading, PHP listing service, directory navigation, enlarged photos and video playback. The manager and deployment remain planned.
+See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stages 1–5 implement the Viewer shell, public settings, layout, thumbnail loading, PHP listing service, directory navigation, enlarged photos and video playback. Stage 6 implements local Manager settings, scanning and history. Stage 7 adds generation, verification and cleanup of managed local derivatives. Stage 8 adds verified media publication and independent website deployment.
 
 ## Configuration
 
-The design uses **two settings files**. The Viewer reads branding, navigation, layout, default theme and palettes from [viewer.json](photos.unclecheah.com/config/viewer.json). Reload after editing. The layout group controls maximum width, album target width, common media row height, gap and corner radius in CSS pixels. Each theme needs a unique ID, a name, a dark or light mode and five six-digit hex colours. Only the paths group of the private settings is used so far.
+The design uses **two settings files**. The Viewer reads branding, navigation, layout, default theme and palettes from [viewer.json](photos.unclecheah.com/config/viewer.json). Reload after editing. The layout group controls maximum width, album target width, common media row height, gap and corner radius in CSS pixels. Each theme needs a unique ID, a name, a dark or light mode and five six-digit hex colours. The Manager reads the private paths, processing, tools and connection groups. The local Viewer reads only the paths group.
 
 | File | Read by | Contents |
 | --- | --- | --- |
 | `photos.unclecheah.com/config/viewer.json` | Public Viewer at runtime | Branding, logo URL, footer, layout dimensions, themes, default theme, direct folder and media links, wraparound, overlay dimming and zoom |
-| `manager/config/manager.local.json` | Local PHP manager, CLI and local development router | External media roots, local services, processing profiles, tool locations, upload connection, remote directories, website build and deployment options |
+| `manager/config/manager.local.json` | Local PHP manager, CLI and local development router | External media roots, local services, processing profiles, tool locations, upload connection and deployment target |
 
 - Define all themes together inside the public viewer file. The logo is an independent runtime image. Editing either does not require a Vite build.
 - Combine manager and website deployment settings in the same private file. Share a connection profile across uploads and deployment. Keep the local file outside web roots, source control, build output and uploads.
@@ -54,7 +54,7 @@ To browse generated files elsewhere, create the ignored file `manager/config/man
 }
 ```
 
-Reload the gallery after a change. The local router reads these paths on each request. If a file exists with invalid or unavailable paths, the service reports an error instead of silently changing collections. The optional `paths.originals` is checked for overlap when supplied. The router never lists or serves that path. Only the manager will need it. Keep each output tree dedicated to its generated files.
+Reload the gallery after a change. The local router reads these paths on each request. If a file exists with invalid or unavailable paths, the service reports an error instead of silently changing collections. The optional `paths.originals` is checked for overlap when supplied. The router never lists or serves that path. Manager scans require it. Keep each output tree dedicated to its generated files.
 
 ## Storage and deployment
 
@@ -78,6 +78,34 @@ The shared host is StableHost with cPanel. The existing main site's `public_html
 - Limit cleanup to previously deployed application files owned by the selected operation. Never mirror-delete the subdomain root. Preserve media and any unselected runtime files.
 - Never deploy manager code, local configuration, SQLite records, original files, logs, temporary files, development routers or reference materials.
 - Reuse the upload connection for both operations. Prefer SFTP if enabled for the account. Verify that capability separately from SSH shell access. Use FTPS as the alternative.
+
+### Connection and review site
+
+With no connection group the Manager uses **Local rehearsal**. It works under ignored `manager/storage/rehearsal/` with the same destination mapping and transfer checks. It never connects to hosting. The hosted review uses only [the isolated gallery](https://test.unclecheah.com/photos-review/) and the account's private `photos-test/` folder. The existing test site has its own files at the root. Relative asset, API, logo and media URLs allow the Viewer to run under the review prefix. The public entry point resolves its private PHP outside the web root.
+
+For hosting, add a top-level group alongside your existing paths in `manager/config/manager.local.json`. This is a read-only example. Supply the environment variable to the local CLI or worker before starting it. Keep passwords, keys and passphrases out of the JSON, command arguments and browser.
+
+```json
+{
+	"connection": {
+		"protocol": "ftps",
+		"site": "test.unclecheah.com",
+		"host": "test.unclecheah.com",
+		"tlsName": "scluster08.stablehost.com",
+		"home": "/",
+		"user": "<FTP account>",
+		"passwordEnv": "PHOTOS_FTPS_PASSWORD",
+		"allowPublish": false
+	}
+}
+```
+
+- Require PHP cURL with the chosen protocol. The test account uses explicit [FTPS](https://curl.se/libcurl/c/CURLOPT_USE_SSL.html) on port 21. The approved certificate name is used for TLS validation while connecting to the test host's address. Both channels require encryption. Use `caFile` for a custom CA bundle if necessary.
+- For SFTP use `protocol` set to `sftp` (default port 22), omit `tlsName` and supply the verified [SHA256 host fingerprint](https://curl.se/libcurl/c/CURLOPT_SSH_HOST_PUBLIC_KEY_SHA256.html) in `hostKey`. Supply a `privateKey` path with optional `passphraseEnv`, or use `passwordEnv`. Both adapters expect Unix directory listings.
+- The only other site mapping is `photos.unclecheah.com` as described above. Production needs separate owner approval. Verify the account home, mapping and planned changes first. Remote writes require both `allowPublish: true` and confirmation in the Manager or `--publish` on the CLI. Sample media is restricted to the test site.
+- Check connection reads the account mapping. Preview compares destination files without writing to the target. Selecting the frontend rebuilds the local Viewer. Backend preparation checks PHP syntax. Runtime settings and branding can be deployed independently. Website transfers put private PHP and runtime files before the frontend, then publish the new assets before the index.
+- Publication history in SQLite separates each destination, website section and media collection. Back up the database. Losing it or changing the connection identity can leave matching files protected as unowned. Preflight blocks the operation if a destination is unowned or changed externally. Only previously managed obsolete files in scope are eligible for cleanup.
+- Verification reads back file contents for SHA-256 comparison, so unchanged large videos still consume bandwidth. Only changed files are uploaded. A new file is verified under a hidden temporary name and again after rename. Retry the operation after an interruption. It checks the staged and completed records, then transfers outstanding files. A broken connection can leave a hidden partial file. Cleanup never guesses ownership from a filename.
 
 ## Live gallery listing
 
@@ -118,7 +146,57 @@ Check for duplicate output names before generation, including differences in cas
 
 ## Local Photo Manager
 
-Use the same PHP services from the CLI and the dedicated Vite interface. Keep SQLite local for fingerprints, settings used, output paths, job progress, completed uploads, errors and pending removals. Only one mutating job should operate on a collection at a time.
+The Manager uses its own Vite project on localhost port 5174, with preview on 4174. Both launch the loopback PHP API on port 8001 (override with `MANAGER_PHP_PORT`) and a separate PHP CLI worker. Run one Manager frontend at a time. The Viewer can run alongside either. Browser requests go through the same-origin Vite proxy. Only the Manager's public PHP directory is the API document root.
+
+The local Manager requires PHP CLI with PDO SQLite and mbstring. Without private settings the Manager frontend prepares an isolated sample under `manager/storage/sample/` once. The Viewer's review data stays separate. Start the Manager frontend once before running sample CLI scans. Configured collections need no frontend for CLI scans.
+
+### Private settings and scan history
+
+Save three existing, separate, absolute paths outside the project in [Settings](http://localhost:5174/#settings) or edit `manager/config/manager.local.json` directly. Select dedicated folders below a drive root. Use real paths without links. The paths apply to both local applications. The API exposes only paths, processing values and scan results. Saving merges the supported fields into the file, preserving unrelated private settings. For example,
+
+```json
+{
+	"paths": {
+		"originals": "D:/MyPhotos/org",
+		"photos": "D:/MyPhotos/data/photos",
+		"thumbnails": "D:/MyPhotos/data/thumbnails"
+	},
+	"processing": {
+		"photo": { "longEdge": 2560, "quality": 85 },
+		"thumbnail": { "longEdge": 480, "quality": 80 },
+		"video": { "height": 1080, "posterPercent": 10 }
+	}
+}
+```
+
+The browser queues a job and polls progress. The CLI can run the same operations directly. Both use the same services and exclusive local lock. The private SQLite database in `manager/storage/manager.sqlite` stores run status, settings, errors, reports and the last successful inventory per collection. History lists the latest 100 runs. Each collection key includes the canonical paths and filesystem identities of all three roots. A new identity or missing database starts a fresh comparison.
+
+Scans walk visible folders, ignore unsupported extensions and names starting with a dot or underscore, and record byte size, modification time and SHA-256 for every supported file. Equal content at a unique removed and added path identifies a move. Ambiguous matches stay separate. A timestamp-only change leaves content unchanged. Missing outputs reflect file presence on every scan. Profile differences identify affected outputs since the previous successful scan. An existing file or a successful scan never establishes generation, ownership or upload status.
+
+An unavailable folder, linked entry, failed read, changed inventory during traversal or completely empty supported source fails the scan. Case-insensitive output name collisions block the scan and retain a conflict report. These runs leave the last good inventory intact. A worker that exits with a running job releases its lock. The next worker records the interruption. Scans never create, rename or delete media. Local generation has its own output records. Separate publication records retain pending remote removals until the destination is verified.
+
+### Local generation
+
+Install [ImageMagick 7](https://imagemagick.org/download/) and FFmpeg with FFprobe, H.264 and AAC support. The portable Windows build of ImageMagick can be extracted into ignored `manager/storage/tools/`. Place complete FFmpeg binaries and their required libraries there or put the tools on PATH. Optional absolute executable paths in the private JSON take precedence over both. Set only the fields needed under the top-level `tools` group, alongside the existing `paths` and `processing` groups.
+
+```json
+{
+	"tools": {
+		"magick": "D:/Tools/ImageMagick/magick.exe",
+		"ffmpeg": "D:/Tools/FFmpeg/bin/ffmpeg.exe",
+		"ffprobe": "D:/Tools/FFmpeg/bin/ffprobe.exe"
+	}
+}
+```
+
+Only PHP selects executables. The browser cannot change or read those paths through Settings. Restart the Manager after worker source changes. The worker reads settings afresh for each operation. On this machine the tools are already in private storage. They are excluded from Git and both Vite builds.
+
+- **Generate** runs a fresh scan. For each output, SQLite tracks the source fingerprint, applicable processing values, target, verified output digest, dimensions and method. Reuse matching files, including an old verified copy on a move. A profile change affects only the relevant output. Changing poster position affects video thumbnails only.
+- **Verify** compares current sources, processing settings and file contents with the verified output records. Missing, stale, changed, untracked targets or pending cleanup prevent a clean result. The previews stream only matching versions of managed outputs from the current collection. The local API supports video range requests.
+- **Rebuild** forces just the selected output type for all current sources, leaving other types and obsolete files alone. Each operation records its report independently of publication.
+- Files are prepared under random dot-prefixed names in the destination folder. Images are decoded, oriented and stripped. Video output is checked for streams, rotation, dimensions, duration and allowed tags, then decoded. Before placement the worker checks source and target fingerprints again. A staged SQLite record allows recovery if the worker exits after the rename. Run Generate again to finish pending work. A forced stop may leave hidden temporary files. They are excluded from gallery listings and are never inferred to be managed media.
+- Cleanup runs only in Generate after all conversions succeed. Recheck source inventory, replacement hashes and collection identity, then remove obsolete managed thumbnails before their corresponding media. Recheck each old target against its saved digest before unlinking it. Keep a local removal log. Leave empty directories alone. Unmanaged or externally changed files at expected destinations block processing. Inspect and move those files aside manually if appropriate.
+- The video height setting bounds the short side and defines the long-side limit at 16:9. The box follows the display orientation. Compatible H.264 and AAC streams are remuxed, with camera SEI, private tags, chapters and additional tracks removed. A resized or incompatible stream is encoded separately. Video posters come from the original, with a first-frame fallback. JPEG and WebP output uses sRGB and flattens transparency onto white.
 
 ### Processing profiles
 

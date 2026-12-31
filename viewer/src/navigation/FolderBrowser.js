@@ -102,13 +102,18 @@ export class FolderBrowser {
 		const timeout = setTimeout(() => request.abort(), 30000);
 		try {
 			const query = new URLSearchParams({ folder });
-			const response = await fetch('/api/list.php?' + query, { cache: 'no-store', signal: request.signal });
+			const response = await fetch('./api/list.php?' + query, { cache: 'no-store', signal: request.signal });
 			if (this.#request !== request) return;
 			if (!response.ok) {
 				this.#error(folder, response.status === 404);
 				return;
 			}
 			const listing = await response.json();
+			// The same bundle serves both the subdomain root and an isolated review folder.
+			for (const item of [...listing.albums, ...listing.media]) {
+				item.thumbnail = '.' + item.thumbnail;
+				if (item.url) item.url = '.' + item.url;
+			}
 			if (import.meta.env.DEV && location.search.includes('sample=')) {
 				const { scenario } = await import('../sample/scenarios.js');
 				scenario(listing, new URLSearchParams(location.search).get('sample'));
@@ -163,7 +168,7 @@ export class FolderBrowser {
 			<section role="alert">
 				<h1></h1>
 				<button class="btn btn-sm btn-secondary" type="button">Try again</button>
-				<a class="ms-3 text-decoration-underline" href="/" data-folder="">Gallery home</a>
+				<a class="ms-3 text-decoration-underline" href="./" data-folder="">Gallery home</a>
 			</section>`;
 		this.#root.querySelector('h1').textContent = missing
 			? 'This folder is unavailable' : 'Unable to load the gallery';

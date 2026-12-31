@@ -7,7 +7,7 @@ import { ThemePicker } from './ThemePicker.js';
 import { FolderBrowser } from './navigation/FolderBrowser.js';
 
 async function start() {
-	const wait = new WaitOverlay({ logoUrl: '/images/uc-marble-sm.png' });
+	const wait = new WaitOverlay({ logoUrl: './images/uc-marble-sm.png' });
 	let finish;
 	const delay = setTimeout(() => { finish = wait.begin(); }, 200);
 	try {

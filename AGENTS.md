@@ -5,7 +5,7 @@ The public Viewer browses a photo and video collection. Photo Manager builds and
 ## Working agreement
 
 - Ask before making changes. Ask specific questions about material gaps or conflicting requirements. Carry forward decisions the user has already made.
-- Follow [ROADMAP.md](ROADMAP.md). Stages 1–4 are approved. Stage 5 is implemented and awaiting review. Stop for review after each stage and wait for explicit approval before advancing.
+- Follow [ROADMAP.md](ROADMAP.md). Stages 1–7 are approved. Stage 8 is implemented and awaiting review. Stop for review after each stage and wait for explicit approval before advancing.
 - Keep [MAP.md](MAP.md) current as files and responsibilities change. Distinguish planned components from existing ones.
 - Use [DESIGN.md](DESIGN.md) for interactions and visual details. Use [ARCHITECTURE.md](ARCHITECTURE.md) for paths, settings, media handling and deployment.
 - Keep components small and reusable. Use classes for maintainability, tabs for indentation and async/await in preference to promise chains.
@@ -38,5 +38,6 @@ The public Viewer browses a photo and video collection. Photo Manager builds and
 ## Hosting
 
 - StableHost shared hosting with cPanel. Target PHP 8.1.34 compatibility for the hosted backend.
-- Deploy public assets to `/photos.unclecheah.com/` and private PHP to `/photos/` relative to the hosting account home.
-- Publish generated media only to `/photos.unclecheah.com/data/photos/` and `/photos.unclecheah.com/data/thumbnails/`. Keep application deployment separate from media sync.
+- Stage 8 review uses only `test.unclecheah.com/photos-review/` and private `photos-test/` under the account home. Preserve the existing test site. Production publication needs explicit separate approval.
+- For production, deploy public assets to `/photos.unclecheah.com/` and private PHP to `/photos/` relative to the hosting account home.
+- Publish generated media only under `data/photos/` and `data/thumbnails/` within the approved public destination. Keep application deployment separate from media sync.

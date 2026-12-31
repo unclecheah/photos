@@ -28,6 +28,7 @@ function startRuntime(server) {
 }
 
 export default defineConfig({
+	base: './',
 	publicDir: false,
 	plugins: [{
 		name: 'local-viewer-runtime',
