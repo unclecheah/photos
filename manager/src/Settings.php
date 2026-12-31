@@ -58,12 +58,33 @@ final class Settings
 		if (isset($data->processing) && !is_object($data->processing)) {
 			throw new RuntimeException('Check the processing group in manager.local.json.');
 		}
-		return $this->select($data, !file_exists($this->file)) + ['target' => $this->connection()->summary()];
+		return $this->select($data, !file_exists($this->file) || ($data->useSample ?? false) === true) + ['target' => $this->connection()->summary()];
 	}
 
 	public function connection(): Connection
 	{
-		return $this->session ?? new Connection((array)($this->read()->connection ?? []), dirname($this->sample));
+		return $this->session ?? $this->profiles()->connection();
+	}
+
+	public function profiles(): Profiles
+	{
+		return new Profiles($this->read(), dirname($this->sample));
+	}
+
+	public function updateProfile(array $input): void
+	{
+		$data = $this->read();
+		if (!file_exists($this->file)) $data->useSample = true;
+		(new Profiles($data, dirname($this->sample)))->change($input);
+		$this->write($data);
+	}
+
+	public function switchCollection(bool $sample): void
+	{
+		$data = $this->read();
+		Roots::verify($this->select($data, $sample));
+		$data->useSample = $sample;
+		$this->write($data);
 	}
 
 	// Executables are configured locally, never accepted from a browser.
@@ -83,6 +104,12 @@ final class Settings
 		foreach ($config['processing'] as $type => $values) {
 			$data->processing->$type = (object)array_replace((array)($data->processing->$type ?? []), $values);
 		}
+		$data->useSample = false;
+		$this->write($data);
+	}
+
+	private function write(object $data): void
+	{
 		$json = json_encode($data, JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
 		$temp = $this->file . '.tmp';
 		if (@file_put_contents($temp, $json . "\n", LOCK_EX) !== strlen($json) + 1 || !@rename($temp, $this->file)) {

@@ -33,6 +33,10 @@ function start(server) {
 
 const local = {
 	host: 'localhost', strictPort: true, cors: false,
+	headers: {
+		'Content-Security-Policy': "frame-ancestors 'none'; form-action 'self'; base-uri 'self'",
+		'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-store'
+	},
 	// Preserve the browser's Host so PHP can compare it with the request Origin.
 	proxy: { '/api/': { target: 'http://' + address, changeOrigin: false } }
 };

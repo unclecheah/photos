@@ -7,7 +7,7 @@ const sample = join(root, 'storage/sample');
 
 // Create a disposable, independent collection only on first use. Never refill an empty source.
 export function prepareSample() {
-	if (existsSync(join(root, 'config/manager.local.json')) || existsSync(sample)) return;
+	if (existsSync(sample)) return;
 	for (const directory of ['originals', 'photos', 'thumbnails']) mkdirSync(join(sample, directory), { recursive: true });
 	const albums = {
 		'Kyoto': ['bamboo', 'garden', 'gates', 'lanterns', 'koi.mp4', 'pavilion', 'shrine', 'umbrellas'],

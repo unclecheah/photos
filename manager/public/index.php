@@ -41,6 +41,12 @@ try {
 	$app = manager();
 	if ($method === 'GET' && $path === '/api/status') {
 		$result = $app->status();
+	} elseif ($method === 'GET' && $path === '/api/profiles') {
+		$result = $app->profiles();
+	} elseif ($method === 'POST' && in_array($path, ['/api/profile', '/api/collection'], true)) {
+		$data = json_decode(file_get_contents('php://input'), true, 512, JSON_THROW_ON_ERROR);
+		$app->configure(substr($path, 5), $data);
+		$result = ['saved' => true];
 	} elseif ($method === 'GET' && $path === '/api/report') {
 		$result = $app->report((int)($_GET['id'] ?? 0));
 	} elseif ($method === 'POST' && $path === '/api/scan') {
@@ -49,7 +55,7 @@ try {
 	} elseif ($method === 'POST' && $path === '/api/process') {
 		$data = json_decode(file_get_contents('php://input'), true, 512, JSON_THROW_ON_ERROR);
 		$result = ['id' => $app->start($data['operation'] ?? '', true, $data['config'] ?? [],
-			$data['sections'] ?? [], ($data['confirm'] ?? false) === true)];
+			$data['sections'] ?? [], ($data['confirm'] ?? false) === true, $data['previewId'] ?? 0)];
 		http_response_code(202);
 	} elseif ($method === 'POST' && $path === '/api/settings') {
 		$data = json_decode(file_get_contents('php://input'), false, 512, JSON_THROW_ON_ERROR);

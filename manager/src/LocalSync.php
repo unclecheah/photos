@@ -44,7 +44,7 @@ final class LocalSync
 	{
 		if (!$hash || !$entry) return null;
 		if ($hash === ($entry['staged']['hash'] ?? null)) {
-			$this->ledger->accept($key);
+			if ($this->operation !== 'rebuild-all') $this->ledger->accept($key);
 			return $entry['staged'];
 		}
 		return $hash === ($entry['verified']['hash'] ?? null) ? $entry['verified'] : null;
@@ -66,7 +66,7 @@ final class LocalSync
 					$this->counts['issues']++;
 					continue;
 				}
-				$force = $this->operation === 'rebuild-' . $kind;
+				$force = $this->operation === 'rebuild-all' || $this->operation === 'rebuild-' . $kind;
 				$selected = !str_starts_with($this->operation, 'rebuild-') || $force;
 				if (!$force && $owned && $this->signature($record) === $this->signature($owned)) {
 					$this->counts['verified']++;

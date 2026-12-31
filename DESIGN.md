@@ -103,7 +103,11 @@ Do not include a slideshow, download button or camera metadata panel.
 
 ## Local Photo Manager
 
-**Stage 8 review** — Open [Photo Manager](http://localhost:5174/). The dashboard shows original counts, source changes, missing outputs and name conflicts, with the latest report and current folder and profile summary. Scan & Sync has a manual scan button, an active file indicator, filename search and a result filter. History shows recent runs and opens saved reports. Settings edits paths and processing limits. Settings also shows the transfer destination. The private connection profile stays outside the browser.
+**Stage 8A review** — Open [Photo Manager](http://localhost:5174/). The dashboard shows original counts, source changes, missing outputs and name conflicts, with the latest report and current folder and profile summary. Scan & Sync has a manual scan button, an active file indicator, filename search and a result filter. History shows recent runs and opens saved reports. Settings edits paths and processing limits. The header links to the active destination on every page. Remote writes show a highlighted indicator. Settings lets the owner switch between the Manager sample and saved external folders.
+
+Deployment Settings separates the active destination from the profile being edited. Check connection tests the active profile. Save and activate switches the destination for website deployment and media sync. Passwords can be entered, replaced or forgotten. A saved password is never displayed.
+
+Maintenance shows the local output folders and destination before offering five previews. Display the affected count, destination and inspectable file list before enabling the corresponding confirmation. Reset shows separate local and destination counts. Clearing history affects all profiles. A preview alone never removes files.
 
 The [Processing page](http://localhost:5174/#processing) provides Generate, Verify and a choice of media or thumbnail rebuild. Generate includes a fresh scan and local cleanup. Show progress for the running job and offer retry after a failure. Reports list pending, verified, written and obsolete outputs, issues and successful removals. Open a verified media or thumbnail preview from the full report. If that version is no longer available, explain that verification is needed.
 
@@ -115,6 +119,8 @@ The dedicated Vite interface and PHP CLI share the scanner and local processing 
 | Scan & Sync | Review additions, changes, moves and removals. Run Scan, Generate, Upload, or the combined Sync operation. |
 | Processing | Follow progress, inspect failures, retry work, verify outputs or rebuild a selected type of derivative. |
 | Deploy Website | Build the public Viewer and deploy selected frontend, backend, runtime configuration or branding changes independently of media. |
+| Deployment Settings | Select, edit and test a profile. Set public and private folders and enable writes explicitly. |
+| Maintenance | Preview and confirm local cleanup, destination cleanup, reset, full rebuild or history removal. |
 | History | Inspect previous runs, including automatic removals. |
 | Settings | Manage local paths and output options. Check the deployment destination. Keep secrets out of the browser. |
 

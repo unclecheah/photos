@@ -11,7 +11,12 @@ final class LocalMedia
 		if (!file_exists($config)) {
 			return new MediaRoots(__DIR__ . '/sample-data/photos', __DIR__ . '/sample-data/thumbnails');
 		}
-		$paths = json_decode(file_get_contents($config), true, 512, JSON_THROW_ON_ERROR)['paths'] ?? [];
+		$settings = json_decode(file_get_contents($config), true, 512, JSON_THROW_ON_ERROR);
+		if (($settings['useSample'] ?? false) === true) {
+			$sample = dirname(__DIR__) . '/manager/storage/sample';
+			return new MediaRoots($sample . '/photos', $sample . '/thumbnails');
+		}
+		$paths = $settings['paths'] ?? [];
 		foreach (['photos', 'thumbnails'] as $key) {
 			if (!is_string($paths[$key] ?? null) || !preg_match('~^(?:[A-Za-z]:[/\\\\]|/)~', $paths[$key])) {
 				throw new RuntimeException("Check paths.$key in manager.local.json");

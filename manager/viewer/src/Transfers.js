@@ -12,15 +12,14 @@ const sections = [
 
 export function destination(target) {
 	const local = target.protocol === 'local';
-	const test = target.site === 'test.unclecheah.com';
-	const name = test ? 'test.unclecheah.com/photos-review/' : 'photos.unclecheah.com/';
-	const privatePath = test ? 'photos-test/' : 'photos/';
-	const label = local ? 'Local rehearsal' : target.protocol.toUpperCase() + ' · ' + target.host;
+	const name = target.publicRoot + '/';
+	const privatePath = target.privateRoot + '/';
+	const label = local ? 'Local rehearsal' : target.name + ' · ' + target.protocol.toUpperCase() + ' · ' + target.host;
 	return `<div class="destination">
 		<div><i class="bi bi-${local ? 'pc-display' : 'cloud'}"></i> <strong>${escape(label)}</strong></div>
-		<small>Public · ${name} &nbsp; Private · ${privatePath}</small>
+		<small>${local ? 'Rehearsal folders' : 'Public'} · ${escape(name)} &nbsp; Private · ${escape(privatePath)}</small>
 		<p>${local ? 'Files stay on this computer in manager/storage/rehearsal/.' :
-			target.publish ? 'Publishing is enabled. Review the plan before transferring files.' : 'Read-only connection. Publishing is disabled in private settings.'}</p>
+			target.publish ? 'Publishing is enabled. Review the plan before transferring files.' : 'Read-only connection. Publishing is disabled in Deployment Settings.'}</p>
 	</div>`;
 }
 
@@ -33,6 +32,7 @@ export function website(target, selection, active) {
 	<div class="section-list">${sections.map(([key, label, hint]) => `
 		<label><input class="form-check-input" type="checkbox" value="${key}" ${selected.includes(key) ? 'checked' : ''} ${disabled}>
 			<span>${label}<small>${hint}</small></span></label>`).join('')}</div>
+	<p>For a first deployment, select all four sections. Preview changes, then deploy. Selecting Viewer automatically builds it.</p>
 	<div class="job-actions">
 		<button class="btn btn-primary" data-transfer="plan-website" ${disabled}><i class="bi bi-list-check"></i>Preview changes</button>
 		<button class="btn btn-outline-secondary" data-transfer="build" ${disabled}>Build Viewer only</button>

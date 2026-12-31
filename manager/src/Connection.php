@@ -7,27 +7,57 @@ use RuntimeException;
 
 final class Connection
 {
-	public function __construct(private array $options, private string $storage) {}
+	public const TEST = 'test.unclecheah.com';
+	public const REVIEW = self::TEST . '/photos-review';
+
+	public function __construct(private array $options, private string $storage, private string $profile = '') {}
+
+	public static function paths(array $options): array
+	{
+		$production = ($options['site'] ?? '') === Destinations::PUBLIC_ROOT;
+		$public = $options['publicRoot'] ?? ($production ? Destinations::PUBLIC_ROOT : self::REVIEW);
+		$private = $options['privateRoot'] ?? ($production ? Destinations::PRIVATE_ROOT : 'photos-test');
+		foreach ([$public, $private] as $root) {
+			foreach (explode('/', $root) as $part) {
+				if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]*$/D', $part) || str_ends_with($part, '.')) {
+					throw new RuntimeException('Use account-relative folder names without leading slashes, links or traversal.');
+				}
+			}
+		}
+		$web = strtolower(explode('/', $public)[0]);
+		$internal = strtolower(explode('/', $private)[0]);
+		if ($internal === $web || str_contains($internal, '.') || in_array($internal, ['public_html','www','public_ftp'], true)) {
+			throw new RuntimeException('Use a separate private top-level folder outside all website roots.');
+		}
+		if ($web === self::TEST && $public !== self::REVIEW) throw new RuntimeException('Use the isolated photos-review folder on the test site.');
+		if ($public === self::REVIEW && $private !== 'photos-test') throw new RuntimeException('The review site uses photos-test for private PHP.');
+		return [$public, $private];
+	}
 
 	public function summary(): array
 	{
-		$protocol = $this->options['protocol'] ?? 'local';
+		$o = $this->options;
+		$protocol = $o['protocol'] ?? 'local';
 		$local = $protocol === 'local';
-		$host = $local ? 'Local rehearsal' : (string)($this->options['host'] ?? '');
-		$port = $this->options['port'] ?? ($protocol === 'sftp' ? 22 : 21);
-		$site = $this->options['site'] ?? 'test.unclecheah.com';
-		if (!in_array($site, ['test.unclecheah.com', Destinations::PUBLIC_ROOT], true)) throw new RuntimeException('Check connection.site.');
-		$identity = [$protocol, $host, $port, $site, $this->options['user'] ?? '', $this->options['home'] ?? '', $this->options['hostKey'] ?? '', $this->options['tlsName'] ?? ''];
+		$host = $local ? 'Local rehearsal' : (string)($o['host'] ?? '');
+		$port = $o['port'] ?? ($protocol === 'sftp' ? 22 : 21);
+		[$publicRoot, $privateRoot] = self::paths($o);
+		$site = explode('/', $publicRoot)[0];
+		// Preserve the Stage 8 ownership keys for the two original mappings.
+		$identity = [$protocol, $host, $port, $site, $o['user'] ?? '', $o['home'] ?? '', $o['hostKey'] ?? '', $o['tlsName'] ?? ''];
+		if ([$publicRoot, $privateRoot] !== self::paths(['site' => $site])) array_push($identity, $publicRoot, $privateRoot);
 		$id = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
-		return ['protocol' => $protocol, 'host' => $host, 'id' => $id, 'site' => $site,
-			'publish' => $local || ($this->options['allowPublish'] ?? false) === true];
+		$name = $o['name'] ?? ($local ? 'Local rehearsal' : 'Private connection');
+		$profile = $this->profile;
+		return compact('protocol', 'host', 'id', 'site', 'name', 'profile', 'publicRoot', 'privateRoot') +
+			['publish' => $local || ($o['allowPublish'] ?? false) === true];
 	}
 
 	public function map(string $logical): string
 	{
 		[$root, $file] = explode('/', $logical, 2);
-		if ($this->summary()['site'] === Destinations::PUBLIC_ROOT) return $logical;
-		return ($root === Destinations::PUBLIC_ROOT ? 'test.unclecheah.com/photos-review' : 'photos-test') . '/' . $file;
+		[$public, $private] = self::paths($this->options);
+		return ($root === Destinations::PUBLIC_ROOT ? $public : $private) . '/' . $file;
 	}
 
 	public function open(): TransferTarget
@@ -35,6 +65,14 @@ final class Connection
 		$summary = $this->summary();
 		if ($summary['protocol'] === 'local') return new LocalTarget($this->storage . '/rehearsal');
 		if (!in_array($summary['protocol'], ['sftp', 'ftps'], true)) throw new RuntimeException('Choose sftp, ftps or local in connection.protocol.');
-		return new CurlTarget($this->options);
+		$options = $this->options;
+		unset($options['credential']);
+		if ($this->profile !== '' && $this->profile !== 'legacy' && !isset($options['protectedPassword'])) {
+			throw new RuntimeException('Save the password in Deployment Settings before connecting.');
+		}
+		if (isset($options['protectedPassword'])) {
+			$options['credential'] = Credentials::open($options['protectedPassword'], $summary['id']);
+		}
+		return new CurlTarget($options);
 	}
 }

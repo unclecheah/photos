@@ -7,7 +7,37 @@ use RuntimeException;
 
 final class Website
 {
-	public function __construct(private string $project) {}
+	private ?string $temporary = null;
+
+	public function __construct(private string $project, private array $destination = []) {}
+
+	public function __destruct()
+	{
+		if ($this->temporary) @unlink($this->temporary);
+	}
+
+	// Custom layouts need an entry point that resolves private PHP from the actual account root.
+	private function api(array $entry): array
+	{
+		$public = $this->destination['publicRoot'] ?? Destinations::PUBLIC_ROOT;
+		$private = $this->destination['privateRoot'] ?? Destinations::PRIVATE_ROOT;
+		if (in_array([$public, $private], [[Connection::REVIEW, 'photos-test'], [Destinations::PUBLIC_ROOT, Destinations::PRIVATE_ROOT]], true)) return $entry;
+		Connection::paths(['publicRoot' => $public, 'privateRoot' => $private]);
+		$depth = substr_count($public, '/') + 2;
+		$content = file_get_contents($entry['source']);
+		$start = strpos($content, '$review =');
+		$end = strpos($content, 'require_once $private');
+		if ($start === false || $end === false) throw new RuntimeException('Check the Viewer API template.');
+		$content = substr($content, 0, $start) . "\$private = dirname(__DIR__, $depth) . '/$private';\n" . substr($content, $end);
+		$file = tempnam(sys_get_temp_dir(), 'pm-api-');
+		if (!$file) throw new RuntimeException('Cannot prepare the Viewer API.');
+		$this->temporary = $file;
+		if (file_put_contents($file, $content) !== strlen($content)) throw new RuntimeException('Cannot prepare the Viewer API.');
+		$this->command([PHP_BINARY, '-l', $file], 'Generated Viewer API failed syntax checks.');
+		$entry['source'] = realpath($file);
+		$entry['hash'] = OutputTree::hash($file);
+		return $entry;
+	}
 
 	private function command(array $args, string $message): void
 	{
@@ -36,7 +66,10 @@ final class Website
 		$public = Destinations::PUBLIC_ROOT;
 		$entries = [];
 		if (in_array('backend', $sections, true)) {
-			foreach (Destinations::BACKEND as $path) $entries[$path] = $this->entry('backend', $path, $path);
+			foreach (Destinations::BACKEND as $path) {
+				$entry = $this->entry('backend', $path, $path);
+				$entries[$path] = str_ends_with($path, '/api/list.php') ? $this->api($entry) : $entry;
+			}
 		}
 		foreach (['branding' => 'images/uc-marble-sm.png', 'config' => 'config/viewer.json'] as $key => $name) {
 			if (!in_array($key, $sections, true)) continue;

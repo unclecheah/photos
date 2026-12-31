@@ -35,7 +35,8 @@ final class Delivery
 		}
 		if ($operation === 'build') $sections = ['frontend'];
 		$this->history->progress($this->id, 0, 'Preparing selected website files');
-		$entries = (new Website(dirname(__DIR__, 2)))->prepare($sections);
+		$website = new Website(dirname(__DIR__, 2), $this->config['target']);
+		$entries = $website->prepare($sections);
 		if ($operation === 'build') {
 			foreach ($entries as $path => $entry) {
 				$report['transfers'][] = ['destination' => $this->connection->map($path), 'scope' => 'frontend', 'action' => 'built'];

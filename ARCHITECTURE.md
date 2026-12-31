@@ -2,7 +2,7 @@
 
 The public Viewer and local Photo Manager have separate Vite projects. They share selected UI source at build time and operate independently. The public site needs PHP and a filesystem. Media processing, the SQLite manifest and upload tools stay on the development computer.
 
-See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stages 1–5 implement the Viewer shell, public settings, layout, thumbnail loading, PHP listing service, directory navigation, enlarged photos and video playback. Stage 6 implements local Manager settings, scanning and history. Stage 7 adds generation, verification and cleanup of managed local derivatives. Stage 8 adds verified media publication and independent website deployment.
+See [MAP.md](MAP.md) for current files and local launch instructions and [DESIGN.md](DESIGN.md) for interaction requirements. Stages 1–5 implement the Viewer shell, public settings, layout, thumbnail loading, PHP listing service, directory navigation, enlarged photos and video playback. Stage 6 implements local Manager settings, scanning and history. Stage 7 adds generation, verification and cleanup of managed local derivatives. Stage 8 adds verified media publication and independent website deployment. Stage 8A adds deployment profiles and confirmed maintenance.
 
 ## Configuration
 
@@ -15,7 +15,7 @@ The design uses **two settings files**. The Viewer reads branding, navigation, l
 
 - Define all themes together inside the public viewer file. The logo is an independent runtime image. Editing either does not require a Vite build.
 - Combine manager and website deployment settings in the same private file. Share a connection profile across uploads and deployment. Keep the local file outside web roots, source control, build output and uploads.
-- Use credential references, such as an SSH key location or a credential store entry. Only the local PHP process needs access to authentication material. Return only necessary nonsecret settings to the local UI.
+- Use credential references, such as an SSH key location or a credential store entry. The local profile editor accepts a new password over loopback. Never return saved passwords, protected blobs or private key references to the UI.
 - Validate settings on load. Report invalid values clearly. Refuse destructive sync operations when required paths or identities cannot be validated.
 - Derive hosted paths from the known public entry point and sibling private directory. Introduce a private host override only if the provider requires one. The public JSON must never determine which filesystem paths PHP may read.
 - Changing output settings can require regenerating affected media. Changing layout or colours only changes presentation.
@@ -81,9 +81,15 @@ The shared host is StableHost with cPanel. The existing main site's `public_html
 
 ### Connection and review site
 
-With no connection group the Manager uses **Local rehearsal**. It works under ignored `manager/storage/rehearsal/` with the same destination mapping and transfer checks. It never connects to hosting. The hosted review uses only [the isolated gallery](https://test.unclecheah.com/photos-review/) and the account's private `photos-test/` folder. The existing test site has its own files at the root. Relative asset, API, logo and media URLs allow the Viewer to run under the review prefix. The public entry point resolves its private PHP outside the web root.
+Open [Deployment Settings](http://localhost:5174/#profiles). The header shows the active profile. Choose Local rehearsal, Test, Production or New profile. Selection opens the editor. Save and activate switches the destination for both Deploy Website and Scan & Sync. Enter the transfer host, protocol, port, username, password, account home and two folders. Verify the TLS certificate name or SFTP host fingerprint with the provider. Start read-only, use Check connection and preview the changes. Enable publishing only for an intended destination. Saving credentials or selecting a profile never deploys files.
 
-For hosting, add a top-level group alongside your existing paths in `manager/config/manager.local.json`. This is a read-only example. Supply the environment variable to the local CLI or worker before starting it. Keep passwords, keys and passphrases out of the JSON, command arguments and browser.
+The Manager keeps `activeProfile` and `profiles` in the private settings file. The profile editor uses [Windows ProtectedData](https://learn.microsoft.com/en-us/dotnet/api/system.security.cryptography.protecteddata.protect?view=windowsdesktop-9.0) with CurrentUser scope. PHP passes data to Windows PowerShell through pipes. The stored blob is bound to the connection identity. Changing the host, account, key fingerprint or directory mapping requires re-entering or forgetting the password. Forgetting it also disables publishing. Do not share this file or use a different Windows account to run this worker. The local profile editor can show usernames. Passwords are never sent back, included in reports or supplied on a command line.
+
+Public and private folders are relative to the account home. Use separate top-level directories. The public top-level directory must exist. Verify that the private directory is outside all hosted sites. For a custom mapping the Manager prepares a temporary public API entry point with a relative private include, checks its syntax and deploys it with the backend. Include the backend when first deploying a custom site. Changing profiles does not move files. Destination ownership depends on the connection and paths, independently of the display name.
+
+With no selected profile or legacy connection the Manager uses **Local rehearsal**. It works under ignored `manager/storage/rehearsal/` with the same destination mapping and transfer checks. It never connects to hosting. The hosted review uses only [the isolated gallery](https://test.unclecheah.com/photos-review/) and the account's private `photos-test/` folder. The existing test site has its own files at the root. Relative asset, API, logo and media URLs allow the Viewer to run under the review prefix. The public entry point resolves its private PHP outside the web root.
+
+For an existing environment-variable or SSH key workflow, a legacy profile can instead use a top-level group alongside your existing paths in `manager/config/manager.local.json`. This is a read-only example. Supply the environment variable to the local CLI or worker before starting it. Keep passwords, keys and passphrases out of the JSON, command arguments and browser.
 
 ```json
 {
@@ -102,7 +108,7 @@ For hosting, add a top-level group alongside your existing paths in `manager/con
 
 - Require PHP cURL with the chosen protocol. The test account uses explicit [FTPS](https://curl.se/libcurl/c/CURLOPT_USE_SSL.html) on port 21. The approved certificate name is used for TLS validation while connecting to the test host's address. Both channels require encryption. Use `caFile` for a custom CA bundle if necessary.
 - For SFTP use `protocol` set to `sftp` (default port 22), omit `tlsName` and supply the verified [SHA256 host fingerprint](https://curl.se/libcurl/c/CURLOPT_SSH_HOST_PUBLIC_KEY_SHA256.html) in `hostKey`. Supply a `privateKey` path with optional `passphraseEnv`, or use `passwordEnv`. Both adapters expect Unix directory listings.
-- The only other site mapping is `photos.unclecheah.com` as described above. Production needs separate owner approval. Verify the account home, mapping and planned changes first. Remote writes require both `allowPublish: true` and confirmation in the Manager or `--publish` on the CLI. Sample media is restricted to the test site.
+- The Production preset targets `photos.unclecheah.com` as described above. Confirm the actual transfer hostname and TLS name separately. Production needs separate owner approval. Verify the account home, mapping and planned changes first. Remote writes require both `allowPublish: true` and confirmation in the Manager or `--publish` on the CLI. Sample media is restricted to the test site.
 - Check connection reads the account mapping. Preview compares destination files without writing to the target. Selecting the frontend rebuilds the local Viewer. Backend preparation checks PHP syntax. Runtime settings and branding can be deployed independently. Website transfers put private PHP and runtime files before the frontend, then publish the new assets before the index.
 - Publication history in SQLite separates each destination, website section and media collection. Back up the database. Losing it or changing the connection identity can leave matching files protected as unowned. Preflight blocks the operation if a destination is unowned or changed externally. Only previously managed obsolete files in scope are eligible for cleanup.
 - Verification reads back file contents for SHA-256 comparison, so unchanged large videos still consume bandwidth. Only changed files are uploaded. A new file is verified under a hidden temporary name and again after rename. Retry the operation after an interruption. It checks the staged and completed records, then transfers outstanding files. A broken connection can leave a hidden partial file. Cleanup never guesses ownership from a filename.
@@ -148,11 +154,11 @@ Check for duplicate output names before generation, including differences in cas
 
 The Manager uses its own Vite project on localhost port 5174, with preview on 4174. Both launch the loopback PHP API on port 8001 (override with `MANAGER_PHP_PORT`) and a separate PHP CLI worker. Run one Manager frontend at a time. The Viewer can run alongside either. Browser requests go through the same-origin Vite proxy. Only the Manager's public PHP directory is the API document root.
 
-The local Manager requires PHP CLI with PDO SQLite and mbstring. Without private settings the Manager frontend prepares an isolated sample under `manager/storage/sample/` once. The Viewer's review data stays separate. Start the Manager frontend once before running sample CLI scans. Configured collections need no frontend for CLI scans.
+The local Manager requires PHP CLI with PDO SQLite and mbstring. The Manager frontend prepares an isolated sample under `manager/storage/sample/` once. The Viewer has separate demo data when no settings file exists. Switching to the Manager sample in Settings explicitly selects its generated media for local viewing. Saved external folders are preserved. Start the Manager frontend once before running sample CLI scans. Configured collections need no frontend for CLI scans.
 
 ### Private settings and scan history
 
-Save three existing, separate, absolute paths outside the project in [Settings](http://localhost:5174/#settings) or edit `manager/config/manager.local.json` directly. Select dedicated folders below a drive root. Use real paths without links. The paths apply to both local applications. The API exposes only paths, processing values and scan results. Saving merges the supported fields into the file, preserving unrelated private settings. For example,
+Save three existing, separate, absolute paths outside the project in [Settings](http://localhost:5174/#settings) or edit `manager/config/manager.local.json` directly. Select dedicated folders below a drive root. Use real paths without links. The paths apply to both local applications. Status exposes paths, processing values, the destination summary and job results. The separate profile editor supplies connection fields. Saving merges the supported fields into the file, preserving unrelated private settings. For example,
 
 ```json
 {
@@ -195,7 +201,7 @@ Only PHP selects executables. The browser cannot change or read those paths thro
 - **Verify** compares current sources, processing settings and file contents with the verified output records. Missing, stale, changed, untracked targets or pending cleanup prevent a clean result. The previews stream only matching versions of managed outputs from the current collection. The local API supports video range requests.
 - **Rebuild** forces just the selected output type for all current sources, leaving other types and obsolete files alone. Each operation records its report independently of publication.
 - Files are prepared under random dot-prefixed names in the destination folder. Images are decoded, oriented and stripped. Video output is checked for streams, rotation, dimensions, duration and allowed tags, then decoded. Before placement the worker checks source and target fingerprints again. A staged SQLite record allows recovery if the worker exits after the rename. Run Generate again to finish pending work. A forced stop may leave hidden temporary files. They are excluded from gallery listings and are never inferred to be managed media.
-- Cleanup runs only in Generate after all conversions succeed. Recheck source inventory, replacement hashes and collection identity, then remove obsolete managed thumbnails before their corresponding media. Recheck each old target against its saved digest before unlinking it. Keep a local removal log. Leave empty directories alone. Unmanaged or externally changed files at expected destinations block processing. Inspect and move those files aside manually if appropriate.
+- Automatic local cleanup runs in Generate and the generation phase of Sync after all conversions succeed. Recheck source inventory, replacement hashes and collection identity, then remove obsolete managed thumbnails before their corresponding media. Recheck each old target against its saved digest before unlinking it. Keep a local removal log. Leave empty directories alone. Unmanaged or externally changed files at expected destinations block processing. Inspect and move those files aside manually if appropriate.
 - The video height setting bounds the short side and defines the long-side limit at 16:9. The box follows the display orientation. Compatible H.264 and AAC streams are remuxed, with camera SEI, private tags, chapters and additional tracks removed. A resized or incompatible stream is encoded separately. Video posters come from the original, with a first-frame fallback. JPEG and WebP output uses sRGB and flattens transparency onto white.
 
 ### Processing profiles
@@ -231,6 +237,24 @@ Use file size, modification time and content fingerprints to detect changes and 
 For new or replaced items publish media before exposing the corresponding thumbnail. For removals withdraw the thumbnail first. On moves, verify the new pair before removing the old remote pair.
 
 Automatic deletion applies only to previously managed outputs in the verified collection. Never infer deletion from a missing drive, inaccessible subtree, incomplete scan, changed root or lost manifest. If the source unexpectedly appears completely empty, suspend removals until the source identity and intentional empty state are established. Never delete originals or unrelated files. Retain pending remote deletion records after local cleanup and log successful removals.
+
+## Collection maintenance
+
+[Maintenance](http://localhost:5174/#maintenance) uses the selected collection and active destination. Local rehearsal confines destination changes to its rehearsal tree. For the Stage 8 test samples, select **Use sample collection** in Settings and the matching **Test** profile before previewing a hosted cleanup. Verify the counts first. Switching back to the saved folders restores the external collection.
+
+| Action | Effect |
+| --- | --- |
+| Clear local media | Remove verified managed local output files. Preserve destination records. |
+| Clear remote media | Remove only the current collection’s managed files on the active destination. Preserve local outputs. |
+| Reset collection | Clear destination and local outputs, then forget the collection’s comparison baseline. The next scan treats originals as new. |
+| Rebuild collection | Force local generation for every supported original, including both media and thumbnails. No upload or obsolete cleanup. |
+| Clear history | Delete previous job reports for all collections and profiles. Keep the cleanup receipt, snapshots, ownership and transfer and removal logs. |
+
+Choose Preview, check the destination, counts and file list, then confirm the intended action. Only the latest job can authorise its corresponding action for up to 30 minutes. The worker repeats the inventory and ownership checks. A different configuration, changed files or an expired preview requires a fresh preview. Explicit cleanup allows an intentionally empty source after verifying the same accessible roots. Ordinary scans and sync still reject an empty source. A missing manifest gives no authority to delete existing files.
+
+Media cleanup removes owned thumbnails before their media and never recursively removes directories. A changed managed file blocks removal. Unrelated files and website assets remain. A disconnect can interrupt a reset after some files were removed. Preview again to inspect remaining work. Do not delete the database. Preserve the original root folders and profile identity for future ownership checks.
+
+The CLI uses the same worker logic. Run `php manager/cli/manager.php plan-clear-local` to preview. Use `clear-local --confirm=<preview-job-id>` with that job’s ID to execute. The other action names are `clear-remote`, `reset-collection`, `rebuild-all` and `clear-history`. Prefix each with `plan-` for preview. A hosted clearance or reset also requires `--publish` and an enabled profile.
 
 ## Checks before first publication
 

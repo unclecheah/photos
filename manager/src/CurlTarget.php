@@ -15,12 +15,13 @@ final class CurlTarget extends TransferTarget
 	private bool $ssh;
 	private array $folders = [];
 	private array $roots;
+	private array $paths;
 
 	public function __construct(array $config)
 	{
 		$this->ssh = $config['protocol'] === 'sftp';
-		$this->roots = ($config['site'] ?? '') === Destinations::PUBLIC_ROOT
-			? [Destinations::PUBLIC_ROOT, Destinations::PRIVATE_ROOT] : ['test.unclecheah.com', 'photos-test'];
+		$this->paths = Connection::paths($config);
+		$this->roots = array_map(static fn($path) => explode('/', $path)[0], $this->paths);
 		$host = $config['host'] ?? '';
 		$port = $config['port'] ?? ($this->ssh ? 22 : 21);
 		$home = $config['home'] ?? '';
@@ -64,7 +65,7 @@ final class CurlTarget extends TransferTarget
 			elseif (PHP_OS_FAMILY === 'Windows' && defined('CURLSSLOPT_NATIVE_CA')) $this->options[CURLOPT_SSL_OPTIONS] = CURLSSLOPT_NATIVE_CA;
 		}
 		if (!isset($this->options[CURLOPT_SSH_PRIVATE_KEYFILE])) {
-			$this->options[CURLOPT_PASSWORD] = self::secret($config['passwordEnv'] ?? '');
+			$this->options[CURLOPT_PASSWORD] = $config['credential'] ?? self::secret($config['passwordEnv'] ?? '');
 		}
 	}
 
@@ -114,6 +115,7 @@ final class CurlTarget extends TransferTarget
 			if ($i === 1 && !isset($this->listing('')[$name])) continue;
 			if (($this->listing('')[$name] ?? '') !== 'd') throw new RuntimeException("Expected an existing directory named $name in the configured account home.");
 			$this->listing($name);
+			$this->directory($this->paths[$i] . '/check', false);
 		}
 	}
 

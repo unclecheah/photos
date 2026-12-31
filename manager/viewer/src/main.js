@@ -6,10 +6,12 @@ import { Report } from './Report.js';
 import { Settings } from './Settings.js';
 import { historyList, overview } from './Dashboard.js';
 import { Preview, operations, previewLinks, processing } from './Processing.js';
-import { destination, mediaActions, transferJobs, transferReport, website, websiteJobs } from './Transfers.js';
+import { mediaActions, transferJobs, transferReport, website, websiteJobs } from './Transfers.js';
+import { Profiles } from './Profiles.js';
+import { maintenanceJobs, maintenance, maintenanceReport, confirmMaintenance } from './Maintenance.js';
 import './manager.css';
 
-const pages = { dashboard: 'Dashboard', scan: 'Scan & Sync', processing: 'Processing', history: 'History', settings: 'Settings', deploy: 'Deploy Website', report: 'Job report' };
+const pages = { profiles: 'Deployment Settings', maintenance: 'Maintenance', dashboard: 'Dashboard', scan: 'Scan & Sync', processing: 'Processing', history: 'History', settings: 'Settings', deploy: 'Deploy Website', report: 'Job report' };
 
 class ManagerApp {
 	#wait = new WaitOverlay({ logoUrl: '/api/logo', label: 'Loading manager…' });
@@ -17,10 +19,14 @@ class ManagerApp {
 	#revision = 0;
 	#config;
 	#selection;
+	#plan;
 
 	constructor() {
 		new Preview();
-		$(window).on('hashchange', () => this.refresh());
+		$(window).on('hashchange', () => {
+			window.scrollTo(0, 0);
+			this.refresh();
+		});
 		$('#scan').on('click', () => this.action('scan', {}, '#scan'));
 		const start = operation => this.action('process', { operation, config: this.#config }, '#processing');
 		$('#content').on('click', '[data-transfer]', event => {
@@ -33,17 +39,25 @@ class ManagerApp {
 				return;
 			}
 			const publishing = ['deploy', 'upload', 'sync'].includes(operation) && target.protocol !== 'local';
-			const site = target.site === 'test.unclecheah.com' ? target.site + '/photos-review/' : target.site + '/';
+			const site = target.host + ' · ' + target.publicRoot + '/';
 			const scope = operation === 'deploy' ? ' (' + sections.join(', ') + ')' : '';
 			if (publishing && !window.confirm(operations[operation] + scope + ' on ' + site + '? This writes selected changes and removes obsolete managed files.')) return;
-			this.action('process', { operation, sections, confirm: publishing, config: this.#config }, websiteJobs.includes(operation) ? '#deploy' : '#scan');
+			this.action('process', { operation, sections, confirm: publishing, config: this.#config }, operation === 'check' && location.hash === '#profiles' ? '#profiles' : websiteJobs.includes(operation) ? '#deploy' : '#scan');
 		});
 		$('#content').on('click', '[data-job]', event => start(event.currentTarget.dataset.job));
 		$('#content').on('submit', 'form.rebuild', event => {
 			event.preventDefault();
 			start(event.currentTarget.querySelector('select').value);
 		});
-		$('#content').on('submit', 'form.panel', event => {
+		$('#content').on('click', '[data-collection]', event => {
+			this.action('collection', { sample: event.currentTarget.dataset.collection === 'sample' }, '#settings');
+		});
+		$('#content').on('click', '[data-maintain]', event => {
+			const { maintain: operation, preview } = event.currentTarget.dataset;
+			if (preview && (!this.#plan || !confirmMaintenance(operation, this.#plan))) return;
+			this.action('process', { operation, config: this.#config, previewId: Number(preview || 0), confirm: !!preview }, '#maintenance');
+		});
+		$('#content').on('submit', 'form.panel:not(.profile-editor)', event => {
 			event.preventDefault();
 			this.action('settings', Settings.values(event.target), '#dashboard');
 		});
@@ -67,6 +81,7 @@ class ManagerApp {
 		clearTimeout(this.#timer);
 		try {
 			await this.request(path, body);
+			if (['#profiles', '#maintenance', '#settings'].includes(hash)) window.scrollTo(0, 0);
 			if (location.hash !== hash) location.hash = hash;
 			else await this.refresh();
 		} catch (error) {
@@ -92,9 +107,20 @@ class ManagerApp {
 			if (rev !== this.#revision) return;
 			if (config.target.id !== this.#config?.target.id) this.#selection = undefined;
 			this.#config = config;
+			const target = config.target;
+			$('#active-profile').text(target.name + ' · ' + (target.protocol === 'local' ? 'This computer' : target.publicRoot + (target.publish ? ' · Writes enabled' : ' · Read only')))
+				.toggleClass('publishing', target.protocol !== 'local' && target.publish);
 			const matching = jobs.filter(item => JSON.stringify(item.config) === JSON.stringify(config));
-			const job = page === 'report' ? jobs.find(item => item.id === Number(id))
-				: matching.find(item => websiteJobs.includes(item.operation) === (page === 'deploy'));
+			let job = page === 'report' ? jobs.find(item => item.id === Number(id))
+				: matching.find(item => {
+					if (page === 'maintenance') return !!maintenanceJobs[item.operation];
+					if (page === 'profiles') return item.operation === 'check';
+					return !maintenanceJobs[item.operation] && websiteJobs.includes(item.operation) === (page === 'deploy');
+				});
+			if (page === 'maintenance' && job?.operation.startsWith('plan-') && job.id !== jobs[0]?.id) job = null;
+			if (['dashboard', 'scan', 'processing'].includes(page) && job && jobs.some(item =>
+				item.id > job.id && ['reset-collection', 'clear-local', 'rebuild-all', 'clear-remote'].includes(item.operation)
+				&& JSON.stringify(item.config.paths) === JSON.stringify(config.paths))) job = null;
 			const active = jobs.find(item => ['queued', 'running'].includes(item.state));
 			const collection = page === 'report' && job ? job.config : config;
 			$('.collection').text(collection.sample ? 'Sample collection' : collection.paths.originals || 'Local collection');
@@ -104,9 +130,24 @@ class ManagerApp {
 				this.#timer = setTimeout(() => this.refresh(), 650);
 			}
 			const settings = new Settings(config);
-			let html, report;
-			if (page === 'settings') html = settings.render() + '<section class="panel processing connection"><h2>Transfer settings</h2>' +
-				destination(config.target) + '<p>Edit the connection group in manager/config/manager.local.json. Authentication stays outside the browser.</p></section>';
+			let html, report, editor;
+			if (page === 'settings') html = settings.render() + `<section class="panel processing connection"><h2>Collection selection</h2>
+				<p>Switch collections to manage the sample separately. Your saved folders stay on this computer.</p>
+				<button class="btn btn-outline-secondary mt-3" data-collection="${config.sample ? 'external' : 'sample'}" ${active ? 'disabled' : ''}>
+					${config.sample ? 'Use saved collection folders' : 'Use sample collection'}</button>
+				<p><a href="#profiles">Deployment Settings →</a> &nbsp; <a href="#maintenance">Maintenance →</a></p></section>`;
+			else if (page === 'profiles') {
+				editor = new Profiles(await this.request('profiles'), target);
+				const data = job?.counts ? await this.request('report?id=' + job.id) : null;
+				html = transferReport(job, data) + editor.render();
+			}
+			else if (page === 'maintenance' || (page === 'report' && maintenanceJobs[job?.operation])) {
+				const data = job?.counts ? await this.request('report?id=' + job.id) : null;
+				if (rev !== this.#revision) return;
+				this.#plan = data;
+				const current = page === 'maintenance';
+				html = maintenanceReport(job, data, current && !active && jobs[0]?.id === job?.id) + (current ? maintenance(config, active) : '');
+			}
 			else if (page === 'history') html = historyList(jobs);
 			else if (page === 'deploy' || (page === 'report' && websiteJobs.includes(job?.operation))) {
 				const data = job?.counts ? await this.request('report?id=' + job.id) : null;
@@ -124,7 +165,8 @@ class ManagerApp {
 			}
 			if (rev !== this.#revision) return;
 			$('#content').html(html);
-			if (page === 'settings') $('form :input').prop('disabled', !!active);
+			if (editor) editor.bind(values => this.action('profile', values, '#profiles'));
+			if (page === 'settings' || editor) $('#content :input').prop('disabled', !!active);
 			if (report && page !== 'dashboard') report.bind();
 		} catch (error) {
 			if (rev === this.#revision) {

@@ -1,7 +1,10 @@
 import $ from 'jquery';
 import { escape, number } from './Report.js';
 
+import { maintenanceJobs } from './Maintenance.js';
+
 export const operations = {
+	...maintenanceJobs,
 	scan: 'Scan', generate: 'Generate', verify: 'Verify',
 	check: 'Connection check', build: 'Build Viewer', 'plan-website': 'Website preview', deploy: 'Deploy website',
 	'plan-upload': 'Preview uploads', upload: 'Upload', sync: 'Sync', 'verify-remote': 'Verify destination',

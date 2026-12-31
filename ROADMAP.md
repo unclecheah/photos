@@ -17,6 +17,16 @@ Finish one stage at a time. At each checkpoint, update [MAP.md](MAP.md), test th
 - [x] **6. Manager and change detection** — Approved. Dedicated local UI, PHP CLI, SQLite, private settings, read-only scans and history.
 - [x] **7. Generation and local sync** — Approved. Incremental image and video processing, metadata removal, thumbnails, output verification, recovery and local cleanup.
 - [x] **8. Upload and deployment** — Implemented and tested, awaiting owner review. Incremental media sync, protected removals, retry, destination verification and independent website deployment. Published samples to the approved test folder only.
+- [x] **8A. Deployment settings and maintenance** — Implemented and tested, awaiting owner review. Named profiles, Windows password protection, configurable folders and confirmed collection maintenance.
+
+## Stage 8A review
+
+[Deployment Settings](http://localhost:5174/#profiles) · [Maintenance](http://localhost:5174/#maintenance) · [Settings](http://localhost:5174/#settings) · [Restart instructions](MAP.md#local-review)
+
+- [ ] Leave Local rehearsal active. Choose Test and Production in the profile editor to inspect their folders. Selecting a profile for editing does not switch destinations. Check the active destination in the header.
+- [ ] In Deploy Website review all four sections. Preview changes builds the Viewer when selected. Deploy locally applies only to the rehearsal copy. Use Scan & Sync separately for media.
+- [ ] Under Settings, switch to the sample if desired. Maintenance previews show the affected paths and counts. Stop at Preview to leave files unchanged. A reset affects local outputs and the active destination only. Return to your saved collection folders after reviewing the sample.
+- [ ] Review [maintenance rules](ARCHITECTURE.md#collection-maintenance) and [disposable tests](manager/test/maintenance.test.js). Clearing history affects reports across all profiles. Approval for production is separate.
 
 ## Stage 8 review
 

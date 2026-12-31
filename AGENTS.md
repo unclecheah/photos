@@ -5,7 +5,7 @@ The public Viewer browses a photo and video collection. Photo Manager builds and
 ## Working agreement
 
 - Ask before making changes. Ask specific questions about material gaps or conflicting requirements. Carry forward decisions the user has already made.
-- Follow [ROADMAP.md](ROADMAP.md). Stages 1–7 are approved. Stage 8 is implemented and awaiting review. Stop for review after each stage and wait for explicit approval before advancing.
+- Follow [ROADMAP.md](ROADMAP.md). Stages 1–7 are approved. Stage 8 and its Stage 8A update are implemented and awaiting review. Stop for review after each stage and wait for explicit approval before advancing.
 - Keep [MAP.md](MAP.md) current as files and responsibilities change. Distinguish planned components from existing ones.
 - Use [DESIGN.md](DESIGN.md) for interactions and visual details. Use [ARCHITECTURE.md](ARCHITECTURE.md) for paths, settings, media handling and deployment.
 - Keep components small and reusable. Use classes for maintainability, tabs for indentation and async/await in preference to promise chains.
@@ -33,6 +33,7 @@ The public Viewer browses a photo and video collection. Photo Manager builds and
 - Allow independent external paths for originals, processed media and thumbnails. Keep all three outside Vite builds.
 - Detect additions, edits, moves and deletions. Generate and upload only required changes. Automatically remove obsolete managed derivatives locally and remotely during the corresponding operations after a verified scan.
 - Keep output sizes configurable. Preserve compatible video streams where possible. Remove private metadata, including GPS, from published images and videos.
+- Require a fresh preview and confirmation for maintenance. Scope media cleanup to the selected collection and destination. Preserve originals, website files, unrelated files and other destinations. Preserve ownership and scan baselines when clearing reports.
 - Keep manager state, credentials and configuration private. Combine related settings as described in the architecture.
 
 ## Hosting

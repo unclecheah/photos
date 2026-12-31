@@ -103,16 +103,40 @@ final class History
 					$snapshot['collection'], $id, json_encode($snapshot, JSON_THROW_ON_ERROR),
 				]);
 			}
+			$checked = $report ? ($report['counts']['affected'] ?? count($report['transfers'] ?? [])) : null;
+			if (isset($report['counts']['photo'])) $checked = $report['counts']['photo'] + $report['counts']['video'];
 			$this->query('UPDATE jobs SET state=?, finished=?, current=NULL, error=?, counts=?, report=?, checked=COALESCE(?,checked) WHERE id=?', [
 				$state, gmdate('c'), $message, json_encode($report['counts'] ?? null, JSON_THROW_ON_ERROR),
-				json_encode($report, JSON_THROW_ON_ERROR), $report ? (isset($report['counts']['photo'])
-					? $report['counts']['photo'] + $report['counts']['video'] : count($report['transfers'] ?? [])) : null, $id,
+				json_encode($report, JSON_THROW_ON_ERROR), $checked, $id,
 			]);
 			$this->db->commit();
 		} catch (Throwable $error) {
 			$this->db->rollBack();
 			throw $error;
 		}
+	}
+
+	public function previousReports(int $before): array
+	{
+		return $this->query("SELECT id FROM jobs WHERE id < ? AND state NOT IN ('queued','running') ORDER BY id", [$before])->fetchAll(PDO::FETCH_COLUMN);
+	}
+
+	public function clearReports(int $before): void
+	{
+		$this->query("DELETE FROM jobs WHERE id < ? AND state NOT IN ('queued','running')", [$before]);
+	}
+
+	public function resetBaseline(string $collection): void
+	{
+		$this->query('DELETE FROM snapshots WHERE collection=?', [$collection]);
+	}
+
+	public function confirmedPlan(int $id, string $operation, array $config): string
+	{
+		$row = $this->query("SELECT * FROM jobs WHERE id=? AND state='complete' AND operation=?", [$id, 'plan-' . $operation])->fetch();
+		if (!$row || json_decode($row['config'], true, 512, JSON_THROW_ON_ERROR) !== $config
+			|| strtotime($row['finished']) < time() - 1800) throw new RuntimeException('Run a new preview for this action and destination.');
+		return $this->report($id)['signature'];
 	}
 
 	public function recent(): array
@@ -122,7 +146,7 @@ final class History
 			$row['counts'] = json_decode($row['counts'] ?? 'null', true);
 			$row['config'] = json_decode($row['config'], true);
 			$row['sections'] = $row['config']['sections'] ?? [];
-			unset($row['config']['sections']);
+			unset($row['config']['sections'], $row['config']['previewId']);
 		}
 		return $rows;
 	}

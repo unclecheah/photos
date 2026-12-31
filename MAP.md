@@ -1,13 +1,13 @@
 # Project map
 
-**Status** — Stage 8 upload and deployment, awaiting review. Stages 1–7 are approved. [Test gallery](https://test.unclecheah.com/photos-review/) · [Deploy Website](http://localhost:5174/#deploy). Production remains untouched.
+**Status** — Stages 8 and 8A, awaiting review. [Deployment Settings](http://localhost:5174/#profiles) · [Maintenance](http://localhost:5174/#maintenance). Stages 1–7 are approved. [Test gallery](https://test.unclecheah.com/photos-review/) · [Deploy Website](http://localhost:5174/#deploy). Production remains untouched.
 
 ## Local review
 
 ### Photo Manager
 
 - Install with `npm --prefix manager/viewer ci` from the project root. Use PHP CLI with PDO SQLite and mbstring. Start with `npm --prefix manager/viewer run dev` and open [Photo Manager](http://localhost:5174/). Vite starts the Manager API on loopback port 8001 and a CLI worker. Stop with Ctrl+C.
-- Without private settings the first Manager startup creates an isolated sample. See the [Stage 8 review](ROADMAP.md#stage-8-review) and [private settings](ARCHITECTURE.md#private-settings-and-scan-history).
+- The Manager prepares an isolated sample on first startup. Switch between it and saved collection folders in Settings. See the [Stage 8A review](ROADMAP.md#stage-8a-review) and [private settings](ARCHITECTURE.md#private-settings-and-scan-history).
 - Run `php manager/cli/manager.php scan` for a synchronous scan, `php manager/cli/manager.php status` for settings and recent jobs, or `php manager/cli/manager.php report 2` for a saved report by ID. Output is JSON. Failed and blocked scans return a nonzero exit code.
 - See [Processing](http://localhost:5174/#processing) and [tool setup](ARCHITECTURE.md#local-generation). CLI operations are `php manager/cli/manager.php generate`, `verify`, `rebuild-media` and `rebuild-thumbnail`. Generate includes local cleanup. The other three commands do not remove obsolete files.
 - Run `php manager/cli/manager.php check` for the destination, then use `build`, `plan-website frontend backend config branding` or `deploy frontend backend config branding`. Select one or more sections for preview and deployment. Install Viewer dependencies before building. Media commands are `plan-upload`, `verify-remote`, `upload` and `sync`. See [connection and review site](ARCHITECTURE.md#connection-and-review-site) for private enablement and the required remote write flag.
@@ -28,7 +28,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | Path | Purpose |
 | --- | --- |
 | [AGENTS.md](AGENTS.md) | Working agreement and project requirements |
-| [HANDOVER.md](HANDOVER.md) | Stage 8 review checkpoint, local restart instructions and context for the next conversation |
+| [HANDOVER.md](HANDOVER.md) | Stage 8A review checkpoint, local restart instructions and context for the next conversation |
 | [ROADMAP.md](ROADMAP.md) | Eight stages and owner review checkpoints |
 | [MAP.md](MAP.md) | Current inventory and planned ownership of components |
 | [DESIGN.md](DESIGN.md) | Viewer and manager interactions, layout and acceptance checks |
@@ -112,9 +112,13 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 | [LocalSync.php](manager/src/LocalSync.php), [OutputTree.php](manager/src/OutputTree.php) and [OutputLedger.php](manager/src/OutputLedger.php) | Incremental plans, path checks, fingerprints, staged replacements, recovery and guarded cleanup |
 | [Generator.php](manager/src/Generator.php) and [Tools.php](manager/src/Tools.php) | Local preparation and placement, tool discovery and process execution |
 | [Images.php](manager/src/Images.php), [Videos.php](manager/src/Videos.php) and [VideoInfo.php](manager/src/VideoInfo.php) | Orientation, colour, privacy, video streams, frame extraction and validation |
+| [Profiles.js](manager/viewer/src/Profiles.js) and [Profiles.php](manager/src/Profiles.php) | Local, Test, Production and custom profiles, private settings and destination selection |
+| [Credentials.php](manager/src/Credentials.php) | Windows account password protection, scoped to the transfer identity |
+| [Maintenance.js](manager/viewer/src/Maintenance.js) and [Maintenance.php](manager/src/Maintenance.php) | [Preview and confirmation](ARCHITECTURE.md#collection-maintenance), guarded local and remote cleanup, reset, rebuild and history clearing |
+| [Maintenance tests](manager/test/maintenance.test.js) | Disposable collections, profile changes, password handling, stale plans, ownership and reset |
 | [Transfers.js](manager/viewer/src/Transfers.js) | Destination, media actions, website section selection and transfer reports |
 | [Delivery.php](manager/src/Delivery.php), [Destinations.php](manager/src/Destinations.php) and [Website.php](manager/src/Website.php) | Operation checks, allowed paths, Viewer build and website preparation |
-| [Connection.php](manager/src/Connection.php), [TransferTarget.php](manager/src/TransferTarget.php), [LocalTarget.php](manager/src/LocalTarget.php) and [CurlTarget.php](manager/src/CurlTarget.php) | Test and production mappings, local rehearsal, verified replacements, FTPS and SFTP |
+| [Connection.php](manager/src/Connection.php), [TransferTarget.php](manager/src/TransferTarget.php), [LocalTarget.php](manager/src/LocalTarget.php) and [CurlTarget.php](manager/src/CurlTarget.php) | Configurable mappings, local rehearsal, verified replacements, FTPS and SFTP |
 | [Publisher.php](manager/src/Publisher.php) and [Publication.php](manager/src/Publication.php) | Transfer planning, ownership, ordering, retries, cleanup and separate SQLite publication records |
 | [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfer, recovery, selection, deletion and protocol checks |
 | [Scanner tests](manager/test/manager.test.js), [generation tests](manager/test/generation.test.js) and [fixture.js](manager/test/fixture.js) | PHP integration checks with temporary folders and databases. Generation tests use the tools in private storage or on PATH. |

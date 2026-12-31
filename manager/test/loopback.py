@@ -57,9 +57,17 @@ async def exercise(profile, root):
 	script = r'''
 	require "manager/src/bootstrap.php";
 	$config = json_decode(getenv("TEST_CONNECTION"), true);
-	$remote = new Manager\CurlTarget($config);
+	$config['publicRoot'] = 'test.unclecheah.com/photos-review';
+	$config['privateRoot'] = 'photos-test';
+	$connection = new Manager\Connection($config, $argv[1]);
+	if (PHP_OS_FAMILY === 'Windows') {
+		$config['protectedPassword'] = Manager\Credentials::seal(getenv('TEST_PASSWORD'), $connection->summary()['id']);
+		unset($config['passwordEnv']);
+		$connection = new Manager\Connection($config, $argv[1]);
+	}
+	$remote = $connection->open();
 	$remote->check();
-	$path = "test.unclecheah.com/data/photos/旅行/Tester #1.jpg";
+	$path = $connection->map("photos.unclecheah.com/data/photos/旅行/Tester #1.jpg");
 	foreach (["one", "two"] as $value) {
 		$before = $remote->hash($path);
 		file_put_contents($argv[1], $value);

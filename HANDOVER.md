@@ -1,27 +1,27 @@
 # Photos project handover
 
-**Resume at Stage 8 review.** Stages 1–7 are approved. The [test gallery](https://test.unclecheah.com/photos-review/) is live with the Manager sample. Wait for owner feedback. No production publication has been authorised.
+**Resume at Stage 8A review.** Stages 1–7 are approved. The [test gallery](https://test.unclecheah.com/photos-review/) is live with the Manager sample. Wait for owner feedback. No production publication has been authorised.
 
 ## Start here
 
 1. Read [AGENTS.md](AGENTS.md), [ROADMAP.md](ROADMAP.md), [MAP.md](MAP.md), [DESIGN.md](DESIGN.md) and [ARCHITECTURE.md](ARCHITECTURE.md). Check the latest owner message.
-2. Run `git status --short --branch`. The working tree on `main` at `8017e2d` includes Stages 6–8 with untracked Manager source. Settings, tools, SQLite, sample data and generated files are ignored.
-3. Resolve Stage 8 feedback first. Preserve the existing site at the test subdomain root and leave production alone.
+2. Run `git status --short --branch`. Stage 8A began on `main` at `08ffc7b`. Include new Manager files when reviewing the working tree. Settings, tools, SQLite, sample data and generated files are ignored.
+3. Resolve Stage 8A feedback first. Preserve the existing site at the test subdomain root and leave production alone.
 
 ## Run and review
 
-Open [Deploy Website](http://localhost:5174/#deploy) and follow the [Stage 8 checklist](ROADMAP.md#stage-8-review). Start `npm --prefix manager/viewer run dev` if needed. [Local commands](MAP.md#local-review) cover the PHP CLI, dev and build. Restart the Manager after editing worker PHP because the worker stays loaded. The Viewer has independent demo data on [port 5173](http://localhost:5173/).
+Open [Deployment Settings](http://localhost:5174/#profiles) and [Maintenance](http://localhost:5174/#maintenance). Follow the [Stage 8A checklist](ROADMAP.md#stage-8a-review). Start `npm --prefix manager/viewer run dev` if needed. [Local commands](MAP.md#local-review) cover the PHP CLI, dev and build. Restart the Manager after editing worker PHP because the worker stays loaded. The Viewer has independent demo data on [port 5173](http://localhost:5173/).
 
-The owner has not supplied external roots. Only the isolated Manager sample and disposable test collections were processed. The sample now has 14 JPEGs, three MP4s and 17 WebPs. Repeat generation wrote zero files. A browser thumbnail rebuild wrote exactly 17 and Verify checked all 34. The early failed sample run in History is from a Windows sandbox access check in Stage 6.
+The owner now has external collection folders saved. Stage 8A left those settings, files and hosted sites alone. Only the isolated Manager sample and disposable test collections were processed in development. The sample now has 14 JPEGs, three MP4s and 17 WebPs. Repeat generation wrote zero files. A browser thumbnail rebuild wrote exactly 17 and Verify checked all 34. The early failed sample run in History is from a Windows sandbox access check in Stage 6.
 
 ImageMagick 7.1.2-39 portable Q16 and FFmpeg/FFprobe 8.1.2 are available in ignored `manager/storage/tools/` on this computer. The ImageMagick archive was verified against the official release checksum. FFmpeg with its libraries was copied locally from the installed VideoPaw bundle. See [tool configuration and safety](ARCHITECTURE.md#local-generation) for other machines.
 
-All 27 Manager tests and 26 Viewer tests passed, along with PHP syntax checks and the Manager build. Tested sample generation, verification, history, MP4 and poster previews in the browser. Verified a synthetic HEIC still locally in addition to automated tests for EXIF rotation, video GPS removal, resizing, conversion, protected files, moves, interruptions and retries. Real owner media remains untested. Both frontends built and 32 PHP syntax checks passed. Loopback FTPS and SFTP both verified upload, replacement, readback and removal.
+All 34 Manager tests and 26 Viewer tests passed, along with PHP syntax checks and the Manager build. Tested sample generation, verification, history, MP4 and poster previews in the browser. Verified a synthetic HEIC still locally in addition to automated tests for EXIF rotation, video GPS removal, resizing, conversion, protected files, moves, interruptions and retries. Real owner media remains untested. Both frontends built and PHP syntax checks passed. Loopback FTPS and SFTP both verified upload, replacement, readback and removal.
 
 ## Decisions to preserve
 
 - Read [private settings and scan history](ARCHITECTURE.md#private-settings-and-scan-history) before changing paths or database semantics. CLI and browser scans share [Manager.php](manager/src/Manager.php). Only complete, nonempty, conflict-free inventories replace the comparison point. History and the settings file are private.
-- Scans track source changes since the last successful scan. Output existence is checked independently on every run. Never infer ownership or completed generation from a scan. Use [LocalSync.php](manager/src/LocalSync.php) and [OutputLedger.php](manager/src/OutputLedger.php) for independent output verification and recovery. Generate is the only operation that removes obsolete local derivatives. Keep remote state separate.
+- Scans track source changes since the last successful scan. Output existence is checked independently on every run. Never infer ownership or completed generation from a scan. Use [LocalSync.php](manager/src/LocalSync.php) and [OutputLedger.php](manager/src/OutputLedger.php) for independent output verification and recovery. Generate and Sync automatically remove obsolete local derivatives. Maintenance actions have separate explicit previews. Keep remote state separate.
 
 - Set `overlay.dimFactor` in [viewer.json](photos.unclecheah.com/config/viewer.json) and reload. The default is 0.82, with 0 transparent and 1 black. Keep fullscreen solid black. Automatically scale down only. Manual photo zoom remains available.
 - Keep one ordered sequence for photos and videos, independent folder and media link settings, focus and scroll restoration, and wraparound. Preload adjacent photos and video posters only. [VideoPlayer](viewer/src/enlarged/VideoPlayer.js) tries playback with sound, then muted, then offers Play. Always stop and release video on navigation or close.
@@ -29,6 +29,10 @@ All 27 Manager tests and 26 Viewer tests passed, along with PHP syntax checks an
 - Preserve the compact fixed type scale in [viewer.css](viewer/src/viewer.css) and browser text scaling. [viewer.json](photos.unclecheah.com/config/viewer.json) holds the Graphite default, themes, layout, branding and navigation settings. Owner-controlled layout remains independent of Vite builds.
 - Preserve natural order, album-first layout, common-height side-trimmed media rows, left-aligned final rows and independent thumbnail reveals. Use the shared [WaitOverlay](shared/WaitOverlay/WaitOverlay.js) for blocking waits.
 - The public API accepts relative folders only. Keep the private reader in the sibling `photos/` folder and keep local paths outside the public settings and build. See [MAP.md](MAP.md#php-and-local-media).
+
+## Stage 8A review notes
+
+The active destination remains Local rehearsal. No chat credentials were imported. See [profiles](ARCHITECTURE.md#connection-and-review-site) and [maintenance](ARCHITECTURE.md#collection-maintenance). The Test preset retains the previously approved test folder mapping. Production transfer details still require provider verification. The browser check inspected both presets without activating them, previewed history and checked Local rehearsal. No user reports were removed. Disposable tests covered all five actions, profile switching, Windows-protected credentials and both transfer protocols.
 
 ## Stage 8 deployment record
 

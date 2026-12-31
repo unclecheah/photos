@@ -36,6 +36,21 @@ final class Manager
 		return $path;
 	}
 
+	public function profiles(): array
+	{
+		return $this->settings->profiles()->view();
+	}
+
+	public function configure(string $action, array $input): void
+	{
+		$this->history->exclusive(function () use ($action, $input) {
+			if ($this->history->pending()) throw new RuntimeException('Wait for the queued job to finish.');
+			if ($action === 'profile') $this->settings->updateProfile($input);
+			elseif ($action === 'collection' && is_bool($input['sample'] ?? null)) $this->settings->switchCollection($input['sample']);
+			else throw new RuntimeException('Unknown settings action.');
+		});
+	}
+
 	public function save(object $input): void
 	{
 		$this->history->exclusive(function () use ($input) {
@@ -49,19 +64,26 @@ final class Manager
 		return $this->start('scan', $queue);
 	}
 
-	public function start(string $operation, bool $queue = false, ?array $expected = null, array $sections = [], bool $confirm = false): int
+	public function start(string $operation, bool $queue = false, ?array $expected = null, array $sections = [], bool $confirm = false, int $previewId = 0): int
 	{
-		if (!in_array($operation, ['scan', 'generate', 'verify', 'rebuild-media', 'rebuild-thumbnail', ...self::WEBSITE, ...self::MEDIA], true)) {
+		$maintenance = Maintenance::action($operation);
+		if (!$maintenance && !in_array($operation, ['scan', 'generate', 'verify', 'rebuild-media', 'rebuild-thumbnail', ...self::WEBSITE, ...self::MEDIA], true)) {
 			throw new RuntimeException('Unknown local operation.');
 		}
 		if (in_array($operation, ['plan-website', 'deploy'], true)) {
 			if (!$sections || array_diff($sections, Destinations::SCOPES)) throw new RuntimeException('Select one or more website sections.');
 		} else $sections = [];
-		return $this->history->exclusive(function () use ($operation, $queue, $expected, $sections, $confirm) {
+		return $this->history->exclusive(function () use ($operation, $queue, $expected, $sections, $confirm, $maintenance, $previewId) {
 			if ($this->history->pending()) throw new RuntimeException('A job is already queued.');
 			$config = $this->settings->load();
 			if ($expected !== null && $config !== $expected) throw new RuntimeException('Settings changed. Reload the Manager first.');
-			if (in_array($operation, self::WRITES, true) && $config['target']['protocol'] !== 'local') {
+			if ($operation === $maintenance) {
+				if (!$confirm || $previewId < 1) throw new RuntimeException('Preview and confirm this maintenance action first.');
+				$this->history->confirmedPlan($previewId, $operation, $config);
+				if (($this->history->recent()[0]['id'] ?? null) !== $previewId) throw new RuntimeException('A newer job exists. Preview again.');
+				$config['previewId'] = $previewId;
+			}
+			if (in_array($operation, [...self::WRITES, ...Maintenance::REMOTE], true) && $config['target']['protocol'] !== 'local') {
 				if (!$confirm || !$config['target']['publish']) throw new RuntimeException('Remote publishing requires private enablement and confirmation for this operation.');
 				if ($config['sample'] && $config['target']['site'] !== 'test.unclecheah.com' && $operation !== 'deploy') {
 					throw new RuntimeException('Configure real media roots before publishing to production.');
@@ -90,8 +112,15 @@ final class Manager
 		$this->history->progress($id, 0, '');
 		try {
 			$sections = $config['sections'] ?? [];
-			unset($config['sections']);
+			$previewId = $config['previewId'] ?? 0;
+			unset($config['sections'], $config['previewId']);
 			if ($config !== $this->settings->load()) throw new RuntimeException('Settings changed. Scan again.');
+			if (Maintenance::action($operation)) {
+				$report = [];
+				(new Maintenance($this->settings, $this->history, $id, $config))->run($operation, $previewId, $report);
+				$this->history->finish($id, 'complete', null, $report);
+				return;
+			}
 			$delivery = new Delivery($this->settings, $this->history, $config, $id);
 			if (in_array($operation, self::WEBSITE, true)) {
 				$report = ['counts' => [], 'transfers' => [], 'website' => true];
