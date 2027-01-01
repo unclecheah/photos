@@ -19,6 +19,11 @@ final class Manager
 		return ['config' => $this->settings->load(), 'jobs' => $this->history->recent()];
 	}
 
+	public function active(): ?array
+	{
+		return $this->history->active();
+	}
+
 	public function report(int $id): array
 	{
 		return $this->history->report($id);
@@ -64,7 +69,8 @@ final class Manager
 		return $this->start('scan', $queue);
 	}
 
-	public function start(string $operation, bool $queue = false, ?array $expected = null, array $sections = [], bool $confirm = false, int $previewId = 0): int
+	public function start(string $operation, bool $queue = false, ?array $expected = null, array $sections = [],
+		bool $confirm = false, int $previewId = 0, string $confirmedRoot = ''): int
 	{
 		$maintenance = Maintenance::action($operation);
 		if (!$maintenance && !in_array($operation, ['scan', 'generate', 'verify', 'rebuild-media', 'rebuild-thumbnail', ...self::WEBSITE, ...self::MEDIA], true)) {
@@ -73,7 +79,7 @@ final class Manager
 		if (in_array($operation, ['plan-website', 'deploy'], true)) {
 			if (!$sections || array_diff($sections, Destinations::SCOPES)) throw new RuntimeException('Select one or more website sections.');
 		} else $sections = [];
-		return $this->history->exclusive(function () use ($operation, $queue, $expected, $sections, $confirm, $maintenance, $previewId) {
+		return $this->history->exclusive(function () use ($operation, $queue, $expected, $sections, $confirm, $maintenance, $previewId, $confirmedRoot) {
 			if ($this->history->pending()) throw new RuntimeException('A job is already queued.');
 			$config = $this->settings->load();
 			if ($expected !== null && $config !== $expected) throw new RuntimeException('Settings changed. Reload the Manager first.');
@@ -85,6 +91,10 @@ final class Manager
 			}
 			if (in_array($operation, [...self::WRITES, ...Maintenance::REMOTE], true) && $config['target']['protocol'] !== 'local') {
 				if (!$confirm || !$config['target']['publish']) throw new RuntimeException('Remote publishing requires private enablement and confirmation for this operation.');
+				$public = $config['target']['publicRoot'];
+				if ($operation === 'deploy' && !str_contains($public, '/') && $confirmedRoot !== $public) {
+					throw new RuntimeException("Website root warning. Deploying to $public/ can change the existing site. Preview first and confirm this folder with --confirm-root=$public.");
+				}
 				if ($config['sample'] && $config['target']['site'] !== 'test.unclecheah.com' && $operation !== 'deploy') {
 					throw new RuntimeException('Configure real media roots before publishing to production.');
 				}

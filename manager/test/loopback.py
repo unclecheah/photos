@@ -1,5 +1,6 @@
 """Optional real protocol checks. Requires asyncssh, pyftpdlib and pyOpenSSL."""
 import asyncio
+from collections import Counter
 import datetime
 import json
 import logging
@@ -42,11 +43,20 @@ def start_ftp(home):
 	cert.write_bytes(certificate.public_bytes(serialization.Encoding.PEM))
 	private.write_bytes(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
 	class Handler(TLS_FTPHandler):
+		commands = Counter()
+		batch = Counter()
 		authorizer = DummyAuthorizer()
 		certfile = str(cert)
 		keyfile = str(private)
 		tls_control_required = True
 		tls_data_required = True
+
+		def pre_process_command(self, line, cmd, arg):
+			# A rejected rename during the subsequent replacement can require a new login.
+			if cmd == 'STOR' and self.commands['STOR'] == 40:
+				self.batch.update(self.commands)
+			self.commands[cmd] += 1
+			return super().pre_process_command(line, cmd, arg)
 	Handler.authorizer.add_user('tester', password, str(home), perm='elradfmwMT')
 	server = FTPServer(('127.0.0.1', 0), Handler)
 	thread = threading.Thread(target=server.serve_forever, kwargs={'timeout': .1, 'handle_exit': False}, daemon=True)
@@ -67,6 +77,17 @@ async def exercise(profile, root):
 	}
 	$remote = $connection->open();
 	$remote->check();
+	if ($config['protocol'] === 'ftps') {
+		foreach (['photos', 'thumbnails'] as $part) {
+			for ($i = 1; $i <= 20; $i++) {
+				$ext = $part === 'photos' ? '.jpg' : '.jpg.webp';
+				$name = $connection->map("photos.unclecheah.com/data/$part/旅行/File #$i$ext");
+				$bytes = str_repeat(chr($i), ($part === 'photos' ? 300000 : 4000) + $i);
+				file_put_contents($argv[1], $bytes);
+				$remote->put($argv[1], $name, hash('sha256', $bytes), null);
+			}
+		}
+	}
 	$path = $connection->map("photos.unclecheah.com/data/photos/旅行/Tester #1.jpg");
 	foreach (["one", "two"] as $value) {
 		$before = $remote->hash($path);
@@ -79,7 +100,13 @@ async def exercise(profile, root):
 	config = dict(host='127.0.0.1', user='tester', passwordEnv='TEST_PASSWORD', home='/', **profile)
 	proc = await asyncio.create_subprocess_exec('php', '-r', script, str(root / 'source'), cwd=Path(__file__).resolve().parents[2],
 		env={**os.environ, 'TEST_PASSWORD': password, 'TEST_CONNECTION': json.dumps(config)})
-	if await asyncio.wait_for(proc.wait(), 70):
+	try:
+		await asyncio.wait_for(proc.wait(), 70)
+	except asyncio.TimeoutError:
+		proc.kill()
+		await proc.wait()
+		raise
+	if proc.returncode:
 		raise RuntimeError(profile['protocol'] + ' failed')
 	print(profile['protocol'], 'verified upload, replacement, readback and removal')
 
@@ -93,6 +120,10 @@ async def main():
 		server, thread, profile = start_ftp(home)
 		try:
 			await exercise(profile, root)
+			counts = server.handler.batch
+			if counts['USER'] != 2 or counts['CWD'] >= 40 or counts['STOR'] != 40 or counts['RETR'] != 80:
+				raise RuntimeError(f'Unexpected FTPS session, directory or verification counts: {counts}')
+			print(f"FTPS used {counts['USER']} logins and {counts['CWD']} folder changes for {counts['STOR']} uploads")
 		finally:
 			server.close_all()
 			thread.join(2)

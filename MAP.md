@@ -100,7 +100,9 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 | File | Responsibility |
 | --- | --- |
 | [Manager package](manager/viewer/package.json) and [Vite config](manager/viewer/vite.config.js) | Separate frontend, local proxy, PHP service and worker lifecycle |
-| [index.html](manager/viewer/index.html), [main.js](manager/viewer/src/main.js) and [manager.css](manager/viewer/src/manager.css) | Navigation, local API calls, shared WaitOverlay, polling and responsive layout |
+| [index.html](manager/viewer/index.html), [main.js](manager/viewer/src/main.js) and [manager.css](manager/viewer/src/manager.css) | Navigation, local API calls, shared WaitOverlay and responsive layout |
+| [JobProgress.js](manager/viewer/src/JobProgress.js) and [php-log.mjs](manager/php-log.mjs) | Active-job polling, progress labels and filtering of routine local PHP connection lines |
+| [Progress tests](manager/test/progress.test.js) | Real loopback server output, progress lifecycle, checking and upload counts |
 | [Dashboard.js](manager/viewer/src/Dashboard.js), [Report.js](manager/viewer/src/Report.js) and [Settings.js](manager/viewer/src/Settings.js) | Totals, status, history, searchable reports, paths and output options |
 | [sample.mjs](manager/sample.mjs) | One-time private sample setup using existing review assets |
 | [index.php](manager/public/index.php) and [manager.php](manager/cli/manager.php) | Loopback-only API, CLI commands and queue worker |
@@ -112,7 +114,7 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 | [LocalSync.php](manager/src/LocalSync.php), [OutputTree.php](manager/src/OutputTree.php) and [OutputLedger.php](manager/src/OutputLedger.php) | Incremental plans, path checks, fingerprints, staged replacements, recovery and guarded cleanup |
 | [Generator.php](manager/src/Generator.php) and [Tools.php](manager/src/Tools.php) | Local preparation and placement, tool discovery and process execution |
 | [Images.php](manager/src/Images.php), [Videos.php](manager/src/Videos.php) and [VideoInfo.php](manager/src/VideoInfo.php) | Orientation, colour, privacy, video streams, frame extraction and validation |
-| [Profiles.js](manager/viewer/src/Profiles.js) and [Profiles.php](manager/src/Profiles.php) | Local, Test, Production and custom profiles, private settings and destination selection |
+| [Profiles.js](manager/viewer/src/Profiles.js) and [Profiles.php](manager/src/Profiles.php) | Local, Test, Production and custom profiles, private settings, editable folders and [website root warnings](ARCHITECTURE.md#connection-and-review-site) |
 | [Credentials.php](manager/src/Credentials.php) | Windows account password protection, scoped to the transfer identity |
 | [Maintenance.js](manager/viewer/src/Maintenance.js) and [Maintenance.php](manager/src/Maintenance.php) | [Preview and confirmation](ARCHITECTURE.md#collection-maintenance), guarded local and remote cleanup, reset, rebuild and history clearing |
 | [Maintenance tests](manager/test/maintenance.test.js) | Disposable collections, profile changes, password handling, stale plans, ownership and reset |
@@ -120,7 +122,7 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 | [Delivery.php](manager/src/Delivery.php), [Destinations.php](manager/src/Destinations.php) and [Website.php](manager/src/Website.php) | Operation checks, allowed paths, Viewer build and website preparation |
 | [Connection.php](manager/src/Connection.php), [TransferTarget.php](manager/src/TransferTarget.php), [LocalTarget.php](manager/src/LocalTarget.php) and [CurlTarget.php](manager/src/CurlTarget.php) | Configurable mappings, local rehearsal, verified replacements, FTPS and SFTP |
 | [Publisher.php](manager/src/Publisher.php) and [Publication.php](manager/src/Publication.php) | Transfer planning, ownership, ordering, retries, cleanup and separate SQLite publication records |
-| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfer, recovery, selection, deletion and protocol checks |
+| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfer, recovery, selection, root confirmation, homepage protection, deletion, FTPS session reuse and protocol checks |
 | [Scanner tests](manager/test/manager.test.js), [generation tests](manager/test/generation.test.js) and [fixture.js](manager/test/fixture.js) | PHP integration checks with temporary folders and databases. Generation tests use the tools in private storage or on PATH. |
 
 The verified-file preview endpoint reuses the byte-range streamer in [LocalMedia.php](dev/LocalMedia.php). The Manager frontend build, storage, settings and all Manager services stay local.

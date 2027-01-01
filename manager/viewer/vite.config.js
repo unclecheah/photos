@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vite';
 import { prepareSample } from '../sample.mjs';
+import { forwardServerLog } from '../php-log.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const phpPort = Number(process.env.MANAGER_PHP_PORT || 8001);
@@ -18,7 +19,10 @@ function start(server) {
 	process.once('exit', stop);
 	server.httpServer.once('close', stop);
 	for (const args of [['-S', address, '-t', 'public', 'public/index.php'], ['cli/manager.php', 'worker']]) {
-		const child = spawn('php', args, { cwd: root, stdio: 'inherit', windowsHide: true });
+		// Filter only the HTTP server's routine connections. Leave the worker console intact.
+		const stdio = args[0] === '-S' ? ['inherit', 'inherit', 'pipe'] : 'inherit';
+		const child = spawn('php', args, { cwd: root, stdio, windowsHide: true });
+		if (child.stderr) forwardServerLog(child.stderr);
 		children.push(child);
 		child.once('error', error => server.config.logger.error(error.message));
 		child.once('exit', () => {

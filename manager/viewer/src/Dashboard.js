@@ -35,7 +35,7 @@ export function historyList(jobs) {
 	return `<section class="panel"><div class="heading"><h2>Recent jobs</h2></div>
 		${jobs.length ? jobs.map(job => `<div class="history-item">
 			<div><strong>${operations[job.operation]} · ${time(job.started)}</strong> ${badge(job.state)}
-				<small>#${job.id} · ${job.config.sample ? 'Sample collection' : escape(job.config.paths.originals)} · ${number(job.checked)} ${job.operation.endsWith('clear-history') ? 'reports' : 'files'} checked${job.config.target ? ' · ' + escape(job.config.target.name ?? job.config.target.host) : ''}</small>
+				<small>#${job.id} · ${job.config.sample ? 'Sample collection' : escape(job.config.paths.originals)} · <span data-checked="${job.id}">${number(job.checked)}</span> ${job.operation.endsWith('clear-history') ? 'reports' : 'files'} checked${job.config.target ? ' · ' + escape(job.config.target.name ?? job.config.target.host) : ''}</small>
 				${job.error ? '<small>' + escape(job.error) + '</small>' : ''}
 			</div>
 			${job.counts ? '<a href="#report/' + job.id + '">View report <i class="bi bi-chevron-right"></i></a>' : ''}

@@ -111,7 +111,7 @@ test('custom paths resolve private PHP, preserve the project template and reject
 	const api = readFileSync(join(root,'rehearsal/example.org/site/gallery/api/list.php'),'utf8');
 	assert.ok(api.includes("dirname(__DIR__, 4) . '/private/reader'"));
 	assert.ok(existsSync(join(root,'rehearsal/private/reader/GalleryApi.php')));
-	for (const [pub, priv] of [['../escape','private'], ['test.unclecheah.com','private'], ['example.org','public_html/php'], ['site/public','site/private']]) {
+	for (const [pub, priv] of [['../escape','private'], ['test.unclecheah.com','test.unclecheah.com/php'], ['example.org','public_html/php'], ['site/public','site/private']]) {
 		config.connection = {publicRoot:pub, privateRoot:priv};
 		write();
 		assert.ok(run('echo json_encode($app->status());').exception);

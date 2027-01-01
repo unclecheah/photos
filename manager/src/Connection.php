@@ -29,8 +29,6 @@ final class Connection
 		if ($internal === $web || str_contains($internal, '.') || in_array($internal, ['public_html','www','public_ftp'], true)) {
 			throw new RuntimeException('Use a separate private top-level folder outside all website roots.');
 		}
-		if ($web === self::TEST && $public !== self::REVIEW) throw new RuntimeException('Use the isolated photos-review folder on the test site.');
-		if ($public === self::REVIEW && $private !== 'photos-test') throw new RuntimeException('The review site uses photos-test for private PHP.');
 		return [$public, $private];
 	}
 

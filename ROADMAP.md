@@ -24,7 +24,9 @@ Finish one stage at a time. At each checkpoint, update [MAP.md](MAP.md), test th
 [Deployment Settings](http://localhost:5174/#profiles) · [Maintenance](http://localhost:5174/#maintenance) · [Settings](http://localhost:5174/#settings) · [Restart instructions](MAP.md#local-review)
 
 - [ ] Leave Local rehearsal active. Choose Test and Production in the profile editor to inspect their folders. Selecting a profile for editing does not switch destinations. Check the active destination in the header.
+- [ ] In Test, try changing the public folder to `test.unclecheah.com` without saving. Check the website root warning. Adding a subfolder clears the warning. Leave the hosted review in its existing folder.
 - [ ] In Deploy Website review all four sections. Preview changes builds the Viewer when selected. Deploy locally applies only to the rehearsal copy. Use Scan & Sync separately for media.
+- [ ] During a local rehearsal, check that the active job shows its current file and separate checking and uploading totals. Confirm that routine PHP connection lines stay hidden and the report appears at completion.
 - [ ] Under Settings, switch to the sample if desired. Maintenance previews show the affected paths and counts. Stop at Preview to leave files unchanged. A reset affects local outputs and the active destination only. Return to your saved collection folders after reviewing the sample.
 - [ ] Review [maintenance rules](ARCHITECTURE.md#collection-maintenance) and [disposable tests](manager/test/maintenance.test.js). Clearing history affects reports across all profiles. Approval for production is separate.
 

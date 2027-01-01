@@ -88,6 +88,8 @@ header { margin-bottom: 26px; flex-wrap: wrap; }
 .btn-primary i { font-size: 1rem; }
 #notice, #error, .warning { background: #e1ecff; color: #154a9d; margin-bottom: 20px; padding: 14px 18px; border-radius: 8px; overflow-wrap: anywhere; }
 #error, .warning { background: #fce7e6; color: #8b2720; }
+.root-warning { margin-top: 14px; border-left: 4px solid #bc3931; white-space: pre-line; }
+.root-warning::first-line { font-weight: 700; }
 .metrics, .columns, .inputs { display: grid; gap: 18px; }
 .metrics { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 22px; }
 .panel { background: white; border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 2px 4px #10294c04; min-width: 0; }

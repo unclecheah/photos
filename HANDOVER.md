@@ -32,7 +32,13 @@ All 34 Manager tests and 26 Viewer tests passed, along with PHP syntax checks an
 
 ## Stage 8A review notes
 
-The active destination remains Local rehearsal. No chat credentials were imported. See [profiles](ARCHITECTURE.md#connection-and-review-site) and [maintenance](ARCHITECTURE.md#collection-maintenance). The Test preset retains the previously approved test folder mapping. Production transfer details still require provider verification. The browser check inspected both presets without activating them, previewed history and checked Local rehearsal. No user reports were removed. Disposable tests covered all five actions, profile switching, Windows-protected credentials and both transfer protocols.
+The owner requested editable Test paths. The original review folders are now defaults. Top-level website deployment requires explicit folder confirmation. All 37 Manager tests passed after this update, including a disposable deployment blocked by an unrelated homepage. No change to the hosted review or production was authorised by this feature request.
+
+The owner subsequently selected a hosted FTPS profile. Check the active destination before any operation. Console troubleshooting does not authorise hosted changes. See [profiles](ARCHITECTURE.md#connection-and-review-site) and [maintenance](ARCHITECTURE.md#collection-maintenance). The Test preset retains the previously approved test folder mapping. Production transfer details still require provider verification. The earlier browser check inspected both presets without activating them, previewed history and checked Local rehearsal. No user reports were removed. Disposable tests covered all five actions, profile switching, Windows-protected credentials and both transfer protocols.
+
+The Manager now checks active job progress through a lightweight endpoint. The dashboard separates destination checks from pending uploads. The Vite launcher filters routine PHP loopback Accepted and Closing lines and preserves diagnostics. Wait for the queue to empty before editing Vite configuration or restarting the Manager because a restart stops the worker. All 43 Manager tests passed, including progress and log filtering checks.
+
+FTPS now reuses the upload session within a job and avoids repeated folder traversal. The 40-file loopback test checks session reuse and both verification reads. A short pause before the first data block on Windows prevents a small-file TLS shutdown stall seen with the local test server. Keep the client TLS settings and all verification checks intact. The speed change was tested locally only. Actual hosted performance remains unmeasured.
 
 ## Stage 8 deployment record
 

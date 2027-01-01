@@ -1,6 +1,6 @@
 import $ from 'jquery';
 import { escape } from './Report.js';
-import { destination } from './Transfers.js';
+import { destination, rootWarning } from './Transfers.js';
 
 const field = (key, label, value, attributes = '') => `<label>${label}
 	<input class="form-control" name="${key}" value="${escape(value ?? '').replaceAll('"', '&quot;')}" ${attributes}></label>`;
@@ -57,6 +57,7 @@ export class Profiles {
 		<div class="inputs">${field('publicRoot', 'Public folder', p.publicRoot, 'required placeholder="gallery.example.org"')}
 			${field('privateRoot', 'Private PHP folder', p.privateRoot, 'required placeholder="gallery-php"')}</div>
 		<small>Media goes into data/photos/ and data/thumbnails/ under the public folder.</small>
+		<div class="warning root-warning" id="folder-warning" role="status" hidden></div>
 		<label class="toggle"><input type="checkbox" name="allowPublish" ${p.allowPublish ? 'checked' : ''}> Allow publishing and managed file removal</label>
 		<small>Leave this off for connection checks and previews. Saving a profile does not transfer files.</small>
 		<button class="btn btn-primary">Save and activate</button>`;
@@ -69,7 +70,16 @@ export class Profiles {
 
 	bind(save) {
 		const form = $('.profile-editor');
-		form.on('change', '[name=key]', event => $('#profile-fields').html(this.fields(event.target.value)));
+		const warn = () => {
+			const message = rootWarning(form.find('[name=publicRoot]').val());
+			form.find('#folder-warning').text(message).prop('hidden', !message);
+		};
+		warn();
+		form.on('input', '[name=publicRoot]', warn);
+		form.on('change', '[name=key]', event => {
+			$('#profile-fields').html(this.fields(event.target.value));
+			warn();
+		});
 		form.on('change', '[name=protocol]', event => {
 			const protocol = event.target.value;
 			form.find('[name=port]').val(protocol === 'ftps' ? 21 : 22);

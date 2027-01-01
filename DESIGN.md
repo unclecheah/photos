@@ -107,6 +107,8 @@ Do not include a slideshow, download button or camera metadata panel.
 
 Deployment Settings separates the active destination from the profile being edited. Check connection tests the active profile. Save and activate switches the destination for website deployment and media sync. Passwords can be entered, replaced or forgotten. A saved password is never displayed.
 
+Show a prominent warning when the public folder is a top-level website root, both while editing it and on Deploy Website. Confirm the host, folders and selected sections before deploying. Cancellation leaves the queue unchanged. Existing unowned files remain protected.
+
 Maintenance shows the local output folders and destination before offering five previews. Display the affected count, destination and inspectable file list before enabling the corresponding confirmation. Reset shows separate local and destination counts. Clearing history affects all profiles. A preview alone never removes files.
 
 The [Processing page](http://localhost:5174/#processing) provides Generate, Verify and a choice of media or thumbnail rebuild. Generate includes a fresh scan and local cleanup. Show progress for the running job and offer retry after a failure. Reports list pending, verified, written and obsolete outputs, issues and successful removals. Open a verified media or thumbnail preview from the full report. If that version is no longer available, explain that verification is needed.
@@ -125,6 +127,8 @@ The dedicated Vite interface and PHP CLI share the scanner and local processing 
 | Settings | Manage local paths and output options. Check the deployment destination. Keep secrets out of the browser. |
 
 Use the shared loading component for brief blocking actions. Long jobs show progress and remain observable while running. Scan alone makes no media changes. Clearly distinguish local generation, remote publication and website deployment.
+
+Show the current path when checking the destination. The check total includes media, thumbnails and obsolete managed paths. Once checking finishes, count uploads against the files that need writing and show the matched count separately. Before cleanup, label verification and removal independently. Update the notice without rebuilding the page on each poll.
 
 ## Acceptance checks for implementation
 

@@ -44,6 +44,10 @@ final class Delivery
 			$report['message'] = 'Viewer build ready in viewer/dist/. No files transferred.';
 			return;
 		}
+		$public = $this->config['target']['publicRoot'];
+		if ($operation === 'plan-website' && $this->config['target']['protocol'] !== 'local' && !str_contains($public, '/')) {
+			$report['message'] = "Website root warning. Deploying to $public/ can affect the existing site. Unmanaged files are protected.";
+		}
 		$guard();
 		$this->publisher('website')->run($this->id, $report, $entries, $sections, $operation === 'deploy',
 			fn($n, $name) => $this->history->progress($this->id, $n, $name), $guard, $guard);

@@ -6,8 +6,9 @@ import { Report } from './Report.js';
 import { Settings } from './Settings.js';
 import { historyList, overview } from './Dashboard.js';
 import { Preview, operations, previewLinks, processing } from './Processing.js';
-import { mediaActions, transferJobs, transferReport, website, websiteJobs } from './Transfers.js';
+import { confirmDeployment, mediaActions, transferJobs, transferReport, website, websiteJobs } from './Transfers.js';
 import { Profiles } from './Profiles.js';
+import { JobProgress, progressText } from './JobProgress.js';
 import { maintenanceJobs, maintenance, maintenanceReport, confirmMaintenance } from './Maintenance.js';
 import './manager.css';
 
@@ -15,7 +16,21 @@ const pages = { profiles: 'Deployment Settings', maintenance: 'Maintenance', das
 
 class ManagerApp {
 	#wait = new WaitOverlay({ logoUrl: '/api/logo', label: 'Loading manager…' });
-	#timer;
+	#progress = new JobProgress(
+		() => this.request('progress'),
+		job => {
+			const text = progressText(job, operations[job.operation]);
+			const notice = $('#notice').prop('hidden', false);
+			if (notice.text() !== text) notice.text(text);
+			if (job.state === 'running') $('#content .badge-state.queued').removeClass('queued').addClass('running').text('running');
+			$('#content [data-checked="' + job.id + '"]').text(job.checked.toLocaleString());
+		},
+		() => this.refresh(),
+		error => {
+			$('#notice').prop('hidden', true);
+			$('#error').text(error.message + ' Reload to check job progress.').prop('hidden', false);
+		}
+	);
 	#revision = 0;
 	#config;
 	#selection;
@@ -40,9 +55,13 @@ class ManagerApp {
 			}
 			const publishing = ['deploy', 'upload', 'sync'].includes(operation) && target.protocol !== 'local';
 			const site = target.host + ' · ' + target.publicRoot + '/';
-			const scope = operation === 'deploy' ? ' (' + sections.join(', ') + ')' : '';
-			if (publishing && !window.confirm(operations[operation] + scope + ' on ' + site + '? This writes selected changes and removes obsolete managed files.')) return;
-			this.action('process', { operation, sections, confirm: publishing, config: this.#config }, operation === 'check' && location.hash === '#profiles' ? '#profiles' : websiteJobs.includes(operation) ? '#deploy' : '#scan');
+			let confirmedRoot = '';
+			if (publishing && operation === 'deploy') {
+				if (!confirmDeployment(target, sections)) return;
+				confirmedRoot = target.publicRoot;
+			} else if (publishing && !window.confirm(operations[operation] + ' on ' + site + '? This writes selected changes and removes obsolete managed files.')) return;
+			const page = operation === 'check' && location.hash === '#profiles' ? '#profiles' : websiteJobs.includes(operation) ? '#deploy' : '#scan';
+			this.action('process', { operation, sections, confirm: publishing, confirmedRoot, config: this.#config }, page);
 		});
 		$('#content').on('click', '[data-job]', event => start(event.currentTarget.dataset.job));
 		$('#content').on('submit', 'form.rebuild', event => {
@@ -78,7 +97,7 @@ class ManagerApp {
 
 	async action(path, body, hash) {
 		const enabled = $('#scan:enabled, #content button:enabled').prop('disabled', true);
-		clearTimeout(this.#timer);
+		this.#progress.stop();
 		try {
 			await this.request(path, body);
 			if (['#profiles', '#maintenance', '#settings'].includes(hash)) window.scrollTo(0, 0);
@@ -92,7 +111,7 @@ class ManagerApp {
 	}
 
 	async refresh() {
-		clearTimeout(this.#timer);
+		this.#progress.stop();
 		const rev = ++this.#revision;
 		let finish;
 		const delay = setTimeout(() => { finish = this.#wait.begin(); }, 250);
@@ -125,10 +144,6 @@ class ManagerApp {
 			const collection = page === 'report' && job ? job.config : config;
 			$('.collection').text(collection.sample ? 'Sample collection' : collection.paths.originals || 'Local collection');
 			$('#scan').prop('disabled', !!active);
-			if (active) {
-				$('#notice').text(operations[active.operation] + ' · ' + active.checked + ' checked · ' + (active.current || 'Starting…')).prop('hidden', false);
-				this.#timer = setTimeout(() => this.refresh(), 650);
-			}
 			const settings = new Settings(config);
 			let html, report, editor;
 			if (page === 'settings') html = settings.render() + `<section class="panel processing connection"><h2>Collection selection</h2>
@@ -168,6 +183,7 @@ class ManagerApp {
 			if (editor) editor.bind(values => this.action('profile', values, '#profiles'));
 			if (page === 'settings' || editor) $('#content :input').prop('disabled', !!active);
 			if (report && page !== 'dashboard') report.bind();
+			if (active) this.#progress.watch(active);
 		} catch (error) {
 			if (rev === this.#revision) {
 				$('#content').empty();

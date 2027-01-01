@@ -77,6 +77,13 @@ final class History
 		return (bool)$this->query("SELECT 1 FROM jobs WHERE state IN ('queued','running') LIMIT 1")->fetchColumn();
 	}
 
+	public function active(): ?array
+	{
+		$row = $this->query("SELECT id,operation,state,checked,current FROM jobs
+			WHERE state IN ('queued','running') ORDER BY id DESC LIMIT 1")->fetch();
+		return $row ?: null;
+	}
+
 	public function enqueue(array $config, string $operation = 'scan'): int
 	{
 		$this->query("INSERT INTO jobs (state, started, config, operation) VALUES ('queued', ?, ?, ?)", [gmdate('c'), json_encode($config, JSON_THROW_ON_ERROR), $operation]);
@@ -104,7 +111,9 @@ final class History
 				]);
 			}
 			$checked = $report ? ($report['counts']['affected'] ?? count($report['transfers'] ?? [])) : null;
-			if (isset($report['counts']['photo'])) $checked = $report['counts']['photo'] + $report['counts']['video'];
+			if (isset($report['counts']['photo']) && !isset($report['transfers'])) {
+				$checked = $report['counts']['photo'] + $report['counts']['video'];
+			}
 			$this->query('UPDATE jobs SET state=?, finished=?, current=NULL, error=?, counts=?, report=?, checked=COALESCE(?,checked) WHERE id=?', [
 				$state, gmdate('c'), $message, json_encode($report['counts'] ?? null, JSON_THROW_ON_ERROR),
 				json_encode($report, JSON_THROW_ON_ERROR), $checked, $id,

@@ -115,7 +115,7 @@ test('failure after a verified transfer resumes from the next file without rewri
 		$publisher=new Manager\\Publisher($connection,$connection->open(),$ledger);
 		$report=['counts'=>[]];
 		$publisher->run(2,$report,$entries,['media'],true,function ($i,$text) {
-			if (str_starts_with($text,"Upload") && $i===1) throw new RuntimeException("Simulated disconnect");
+			if (str_starts_with($text,"Uploading 2 of 2") && $i===2) throw new RuntimeException("Simulated disconnect");
 		},fn()=>null,fn()=>null);`);
 	assert.match(failure.exception, /Simulated disconnect/);
 	const retry = scan('upload');
@@ -132,4 +132,58 @@ test('private profile redaction and explicit publishing confirmation apply befor
 	assert.match(run('$app->start("upload");').exception, /confirmation/);
 	assert.match(run('$app->start("deploy",false,null,["backend"]);').exception, /confirmation/);
 	assert.match(run('Manager\\Destinations::check("media", "photos.unclecheah.com/data/photos/../manager.jpg");').exception, /Invalid/);
+});
+
+test('test host accepts the root, custom subfolders and independent private PHP folders', t => {
+	const { config, write, base, deploy } = setup(t);
+	for (const [folder, depth] of [['', 2], ['/alternate/gallery', 4], ['/photos-review', 3]]) {
+		const publicRoot = 'test.unclecheah.com' + folder;
+		const privateRoot = 'custom-' + depth + '/reader';
+		config.connection = { protocol: 'local', publicRoot, privateRoot };
+		write();
+		const job = deploy(['backend']);
+		assert.equal(job.state, 'complete', job.error);
+		const api = readFileSync(join(base, publicRoot, 'api/list.php'), 'utf8');
+		assert.ok(api.includes("dirname(__DIR__, " + depth + ") . '/" + privateRoot + "'"));
+		assert.ok(existsSync(join(base, privateRoot, 'GalleryApi.php')));
+	}
+});
+
+test('a protected homepage blocks the entire deployment to an existing root', t => {
+	const { config, write, base, deploy } = setup(t);
+	const publicRoot = 'test.unclecheah.com';
+	config.connection = { protocol: 'local', publicRoot, privateRoot: 'private-test' };
+	write();
+	const root = join(base, publicRoot);
+	mkdirSync(root, { recursive: true });
+	writeFileSync(join(root, 'index.html'), 'existing site');
+	writeFileSync(join(root, 'unrelated.txt'), 'untouched');
+	const job = deploy(['frontend', 'backend', 'config']);
+	assert.equal(job.state, 'blocked', job.error);
+	assert.equal(job.counts.uploaded, 0);
+	assert.equal(readFileSync(join(root, 'index.html'), 'utf8'), 'existing site');
+	assert.equal(readFileSync(join(root, 'unrelated.txt'), 'utf8'), 'untouched');
+	assert.ok(!existsSync(join(root, 'assets')));
+	assert.ok(!existsSync(join(base, 'private-test')));
+});
+
+test('hosted root deployment requires an exact path confirmation before queueing', t => {
+	const { run } = setup(t);
+	const result = run(`$profile = $app->profiles()['profiles'][1];
+		$profile['revision'] = $app->profiles()['revision'];
+		$profile['publicRoot'] = '/test.unclecheah.com/';
+		$profile['privateRoot'] = 'custom-php';
+		$profile['user'] = 'fixture';
+		$app->configure('profile', $profile);
+		echo json_encode($settings->load()['target']);`);
+	assert.equal(result.publicRoot, 'test.unclecheah.com');
+	assert.equal(result.privateRoot, 'custom-php');
+	assert.equal(result.publish, false);
+	const { config, write, run: queue } = setup(t);
+	config.connection = { protocol: 'ftps', host: 'example.invalid', publicRoot: result.publicRoot, allowPublish: true };
+	write();
+	const attempt = folder => queue(`echo json_encode($app->start('deploy',true,null,['backend'],true,0,'${folder}'));`);
+	assert.match(attempt('').exception, /Website root warning/);
+	assert.match(attempt('somewhere.else').exception, /confirm-root=test\.unclecheah\.com/);
+	assert.equal(attempt(result.publicRoot), 1);
 });

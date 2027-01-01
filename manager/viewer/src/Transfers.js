@@ -10,17 +10,33 @@ const sections = [
 	['branding', 'Branding', 'Replaceable UC logo and loading icon.']
 ];
 
+export function rootWarning(folder = '') {
+	const path = folder.trim().replace(/^\/+|\/+$/g, '');
+	if (!path || path.includes('/')) return '';
+	return 'Website root · ' + path + '/\nDeploying here can change the existing site. Preview changes first. Files outside the Manager’s ownership are protected.';
+}
+
+export function confirmDeployment(target, selected) {
+	const warning = rootWarning(target.publicRoot) || 'Deploying here can change an existing website in this folder.';
+	const labels = sections.filter(([key]) => selected.includes(key)).map(([, label]) => label);
+	const folders = ['Public folder · ' + target.publicRoot + '/'];
+	if (selected.includes('backend')) folders.push('Private PHP · ' + target.privateRoot + '/');
+	return window.confirm([warning, '', target.name + ' · ' + target.host, ...folders,
+		'', 'Deploy ' + labels.join(', ') + ' and remove obsolete managed files in these sections?'].join('\n'));
+}
+
 export function destination(target) {
 	const local = target.protocol === 'local';
 	const name = target.publicRoot + '/';
 	const privatePath = target.privateRoot + '/';
 	const label = local ? 'Local rehearsal' : target.name + ' · ' + target.protocol.toUpperCase() + ' · ' + target.host;
+	const warning = local ? '' : rootWarning(target.publicRoot);
 	return `<div class="destination">
 		<div><i class="bi bi-${local ? 'pc-display' : 'cloud'}"></i> <strong>${escape(label)}</strong></div>
 		<small>${local ? 'Rehearsal folders' : 'Public'} · ${escape(name)} &nbsp; Private · ${escape(privatePath)}</small>
 		<p>${local ? 'Files stay on this computer in manager/storage/rehearsal/.' :
 			target.publish ? 'Publishing is enabled. Review the plan before transferring files.' : 'Read-only connection. Publishing is disabled in Deployment Settings.'}</p>
-	</div>`;
+	</div>${warning ? '<div class="warning root-warning" role="alert">' + escape(warning) + '</div>' : ''}`;
 }
 
 export function website(target, selection, active) {

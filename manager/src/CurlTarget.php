@@ -5,10 +5,11 @@ namespace Manager;
 
 use RuntimeException;
 
-// Reuse the control and readback connection. Paths start at the configured account home.
+// Keep FTPS uploads separate from listings and readback, reusing both sessions for this job.
 final class CurlTarget extends TransferTarget
 {
 	private \CurlHandle $handle;
+	private ?\CurlHandle $uploader = null;
 	private array $options;
 	private string $base;
 	private string $home;
@@ -59,6 +60,7 @@ final class CurlTarget extends TransferTarget
 		} else {
 			$this->options += [
 				CURLOPT_USE_SSL => CURLUSESSL_ALL, CURLOPT_FTPSSLAUTH => CURLFTPAUTH_TLS,
+				CURLOPT_FTP_FILEMETHOD => CURLFTPMETHOD_SINGLECWD,
 				CURLOPT_SSL_VERIFYHOST => 2, CURLOPT_SSL_VERIFYPEER => true, CURLOPT_FTP_SKIP_PASV_IP => true,
 			];
 			if (isset($config['caFile'])) $this->options[CURLOPT_CAINFO] = $config['caFile'];
@@ -77,16 +79,17 @@ final class CurlTarget extends TransferTarget
 		return getenv($key);
 	}
 
-	private function request(string $relative, array $options = []): string
+	private function request(string $relative, array $options = [], ?\CurlHandle $handle = null): string
 	{
 		$url = $this->base . implode('/', array_map('rawurlencode', explode('/', $this->home . '/' . $relative)));
-		curl_reset($this->handle);
-		if (!curl_setopt_array($this->handle, $this->options + [CURLOPT_URL => $url]) || !curl_setopt_array($this->handle, $options)) {
+		$handle ??= $this->handle;
+		curl_reset($handle);
+		if (!curl_setopt_array($handle, $this->options + [CURLOPT_URL => $url]) || !curl_setopt_array($handle, $options)) {
 			throw new RuntimeException('Transfer options unavailable. Check the PHP cURL build.');
 		}
-		$result = curl_exec($this->handle);
+		$result = curl_exec($handle);
 		if ($result === false) {
-			$code = curl_errno($this->handle);
+			$code = curl_errno($handle);
 			throw new RuntimeException('Transfer failed (' . $code . '). ' . curl_strerror($code) . ' Check the connection and mapping.');
 		}
 		return (string)$result;
@@ -129,7 +132,9 @@ final class CurlTarget extends TransferTarget
 	private function command(array $commands, string $parent): void
 	{
 		unset($this->folders[$parent]);
-		$this->request('', [CURLOPT_NOBODY => true, CURLOPT_QUOTE => $commands]);
+		// Commands use absolute paths. Stay in the parent for the next FTPS listing.
+		$dir = $this->ssh || $parent === '' ? '' : "$parent/";
+		$this->request($dir, [CURLOPT_NOBODY => true, CURLOPT_QUOTE => $commands]);
 	}
 
 	private function directory(string $path, bool $create): bool
@@ -168,14 +173,20 @@ final class CurlTarget extends TransferTarget
 		$this->directory($temp, true);
 		$file = @fopen($source, 'rb');
 		if (!$file) throw new RuntimeException('Cannot open verified local file.');
-		// Keep upload callbacks and data-channel state separate from listing and readback.
-		$reader = $this->handle;
-		$this->handle = curl_init();
 		try {
-			$this->request($temp, [CURLOPT_UPLOAD => true, CURLOPT_INFILESIZE => filesize($source),
-				CURLOPT_READFUNCTION => static fn($curl, $unused, $size) => fread($file, $size)]);
+			$upload = $this->ssh ? curl_init() : ($this->uploader ??= curl_init());
+			// On Windows, tiny writes can finish before the FTPS peer completes its
+			// data-channel setup, stalling TLS shutdown. Pace only the first read.
+			$pace = !$this->ssh && PHP_OS_FAMILY === 'Windows';
+			$this->request($temp, [CURLOPT_UPLOAD => true, CURLOPT_INFILESIZE => fstat($file)['size'],
+				CURLOPT_READFUNCTION => static function ($curl, $unused, $size) use ($file, &$pace) {
+					if ($pace) {
+						usleep(10000);
+						$pace = false;
+					}
+					return fread($file, $size);
+				}], $upload);
 		} finally {
-			$this->handle = $reader;
 			fclose($file);
 			unset($this->folders[dirname($temp)]);
 		}
