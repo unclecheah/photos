@@ -8,6 +8,7 @@ export const operations = {
 	scan: 'Scan', generate: 'Generate', verify: 'Verify',
 	check: 'Connection check', build: 'Build Viewer', 'plan-website': 'Website preview', deploy: 'Deploy website',
 	'plan-upload': 'Preview uploads', upload: 'Upload', sync: 'Sync', 'verify-remote': 'Verify destination',
+	'plan-reconcile': 'Reconciliation preview', reconcile: 'Reconcile destination',
 	'rebuild-media': 'Rebuild media', 'rebuild-thumbnail': 'Rebuild thumbnails'
 };
 

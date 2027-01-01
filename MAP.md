@@ -11,6 +11,7 @@
 - Run `php manager/cli/manager.php scan` for a synchronous scan, `php manager/cli/manager.php status` for settings and recent jobs, or `php manager/cli/manager.php report 2` for a saved report by ID. Output is JSON. Failed and blocked scans return a nonzero exit code.
 - See [Processing](http://localhost:5174/#processing) and [tool setup](ARCHITECTURE.md#local-generation). CLI operations are `php manager/cli/manager.php generate`, `verify`, `rebuild-media` and `rebuild-thumbnail`. Generate includes local cleanup. The other three commands do not remove obsolete files.
 - Run `php manager/cli/manager.php check` for the destination, then use `build`, `plan-website frontend backend config branding` or `deploy frontend backend config branding`. Select one or more sections for preview and deployment. Install Viewer dependencies before building. Media commands are `plan-upload`, `verify-remote`, `upload` and `sync`. See [connection and review site](ARCHITECTURE.md#connection-and-review-site) for private enablement and the required remote write flag.
+- For manual uploads run `php manager/cli/manager.php plan-reconcile`, review the report and run `php manager/cli/manager.php reconcile --confirm=<preview job id>` within 30 minutes. [Reconciliation](ARCHITECTURE.md#reconcile-destination) updates local records only.
 - Run `python manager/test/loopback.py` for optional disposable FTPS and SFTP checks with PHP cURL and Python packages asyncssh, pyftpdlib and pyOpenSSL.
 - Run `npm --prefix manager/viewer test` for temporary collection tests and `npm --prefix manager/viewer run build` for the local frontend. With the Manager dev server stopped, `npm --prefix manager/viewer run preview` serves the build on port 4174.
 
@@ -122,12 +123,15 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 | [Maintenance.js](manager/viewer/src/Maintenance.js) and [Maintenance.php](manager/src/Maintenance.php) | [Preview and confirmation](ARCHITECTURE.md#collection-maintenance), guarded local and remote cleanup, reset, rebuild and history clearing |
 | [Maintenance tests](manager/test/maintenance.test.js) | Disposable collections, profile changes, password handling, stale plans, partial cleanup, staged ownership and reset |
 | [Transfers.js](manager/viewer/src/Transfers.js) | Destination, media actions, website section selection and transfer reports |
+| [Reconciliation.js](manager/viewer/src/Reconciliation.js) | Reconciliation results by path and registration from a fresh preview |
 | [Delivery.php](manager/src/Delivery.php), [Destinations.php](manager/src/Destinations.php) and [Website.php](manager/src/Website.php) | Operation checks, allowed paths, Viewer build and website preparation |
 | [Connection.php](manager/src/Connection.php), [TransferTarget.php](manager/src/TransferTarget.php), [LocalTarget.php](manager/src/LocalTarget.php) and [CurlTarget.php](manager/src/CurlTarget.php) | Configurable mappings, local rehearsal, verified replacements, FTPS and SFTP |
+| [MediaPlan.php](manager/src/MediaPlan.php) | Compare saved per-file hashes, select pending paths and pair unambiguous server-side moves |
 | [Publisher.php](manager/src/Publisher.php) and [Publication.php](manager/src/Publication.php) | Transfer planning, ownership, cleanup and separate SQLite publication records |
+| [Reconciliation.php](manager/src/Reconciliation.php) and [reconciliation tests](manager/test/reconciliation.test.js) | Manual upload comparison, preview validation, collection boundaries and atomic registration |
 | [UploadQueue.php](manager/src/UploadQueue.php) and [TransferFailure.php](manager/src/TransferFailure.php) | Ordered uploads, recoverable media failures, delayed retries, dependent thumbnails and per-file outcomes |
 | [Upload queue tests](manager/test/upload-queue.test.js) | Retry order and limits, reconnection, delayed thumbnails, interrupted renames, safe cleanup and manual resume |
-| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfers, rename faults, recovery, selection, root confirmation, homepage protection, deletion, FTPS session reuse, upload and cleanup download counts and protocol checks |
+| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfers, rename faults, recovery, selection, root confirmation, homepage protection, deletion, FTPS session reuse, offline uploads, in-place moves and server-only media checks |
 | [Scanner tests](manager/test/manager.test.js), [generation tests](manager/test/generation.test.js) and [fixture.js](manager/test/fixture.js) | PHP integration checks with temporary folders and databases. Generation tests use the tools in private storage or on PATH. |
 
 The verified-file preview endpoint reuses the byte-range streamer in [LocalMedia.php](dev/LocalMedia.php). The Manager frontend build, storage, settings and all Manager services stay local.
@@ -145,7 +149,7 @@ Each local media path is configurable. The external generated `photos/` director
 ## How the parts fit together
 
 - **Browsing** — Viewer requests a folder listing from the public API. The private PHP reader inspects the live thumbnail tree. The browser requests the listed media directly.
-- **Publishing photos** — Manager UI or CLI starts a scan. Shared services compare originals against SQLite. Generate updates local outputs and cleans up obsolete managed copies. Upload checks the destination, sends changes and removes obsolete managed copies. Sync combines generation and upload.
+- **Publishing photos** — Manager UI or CLI starts a scan. Shared services compare originals against SQLite. Generate updates local outputs and cleans up obsolete managed copies. Upload compares stored hashes locally. Only pending files require a connection. Verify destination checks published files on demand. Sync combines generation and upload.
 - **Deploying the website** — Deploy Website prepares and publishes selected application sections. Media sync remains independent.
 - **Changing appearance** — Edit the public viewer settings or replace the runtime logo. Both remain outside the Vite bundle.
 

@@ -9,7 +9,7 @@ use Throwable;
 final class Manager
 {
 	public const WEBSITE = ['check', 'build', 'plan-website', 'deploy'];
-	public const MEDIA = ['plan-upload', 'upload', 'sync', 'verify-remote'];
+	public const MEDIA = ['plan-upload', 'upload', 'sync', 'verify-remote', 'plan-reconcile', 'reconcile'];
 	public const WRITES = ['upload', 'deploy', 'sync'];
 
 	public function __construct(private Settings $settings, private History $history) {}
@@ -83,8 +83,8 @@ final class Manager
 			if ($this->history->pending()) throw new RuntimeException('A job is already queued.');
 			$config = $this->settings->load();
 			if ($expected !== null && $config !== $expected) throw new RuntimeException('Settings changed. Reload the Manager first.');
-			if ($operation === $maintenance) {
-				if (!$confirm || $previewId < 1) throw new RuntimeException('Preview and confirm this maintenance action first.');
+			if ($operation === $maintenance || $operation === 'reconcile') {
+				if (!$confirm || $previewId < 1) throw new RuntimeException('Preview and confirm this action first.');
 				$this->history->confirmedPlan($previewId, $operation, $config);
 				if (($this->history->recent()[0]['id'] ?? null) !== $previewId) throw new RuntimeException('A newer job exists. Preview again.');
 				$config['previewId'] = $previewId;
@@ -140,13 +140,25 @@ final class Manager
 			}
 			[$roots, $collection] = Roots::verify($config);
 			$baseline = $this->history->baseline($collection);
-			$last = 0;
-			$files = (new Inventory($roots))->collect(function ($count, $file) use ($id, &$last) {
-				if (microtime(true) - $last >= 0.15) {
-					$this->history->progress($id, $count, $file);
-					$last = microtime(true);
+			$stored = $operation !== 'sync' && in_array($operation, self::MEDIA, true);
+			if ($stored) {
+				$files = $baseline['files'] ?? [];
+				if (!$files) {
+					$this->history->finish($id, 'blocked', 'Run Generate or Sync first. No completed scan is available.');
+					return;
 				}
-			});
+				// The inventory can predate generation. Output records are checked below.
+				foreach ($files as $name => $_) $files[$name]['missing'] = [];
+			} else {
+				$last = 0;
+				$cache = $operation === 'verify' ? [] : ($baseline['files'] ?? []);
+				$files = (new Inventory($roots, $cache))->collect(function ($count, $file) use ($id, &$last) {
+					if (microtime(true) - $last >= 0.15) {
+						$this->history->progress($id, $count, $file);
+						$last = microtime(true);
+					}
+				});
+			}
 			if (!$files) throw new RuntimeException('No supported originals found. Check that the source is connected. No deletions were inferred.');
 			$guard = function () use ($config, $roots, $collection) {
 				if ($config !== $this->settings->load() || Roots::verify($config) !== [$roots, $collection]) {
@@ -156,6 +168,7 @@ final class Manager
 			$guard();
 			$processing = $config['processing'];
 			$report = (new Comparison($files, $processing))->compare($baseline);
+			if ($stored) $report['stored'] = true;
 			if ($report['counts']['conflicts']) {
 				$this->history->finish($id, 'blocked', 'Output names collide. Rename the conflicting originals and scan again.', $report);
 				return;
@@ -163,12 +176,13 @@ final class Manager
 			$sync = new LocalSync($this->history->outputs($collection), $roots, $processing, $operation);
 			$sync->plan($report, $files);
 			$counts = $report['counts'];
+			$snapshot = $stored ? null : compact('collection', 'files', 'processing');
 			if ($operation !== 'scan' && $counts['issues']) {
 				$this->history->finish($id, 'blocked', 'Unmanaged or changed outputs found. Review the flagged files.', $report);
 				return;
 			}
-			if (in_array($operation, ['verify', 'upload', 'plan-upload', 'verify-remote'], true) && ($counts['pending'] || $counts['obsolete'])) {
-				$this->history->finish($id, 'blocked', 'The collection needs generation or cleanup. Review the report.', $report);
+			if (($stored || $operation === 'verify') && ($counts['pending'] || $counts['obsolete'])) {
+				$this->history->finish($id, 'blocked', 'The collection needs generation or cleanup. Review the report.', $report, $snapshot);
 				return;
 			}
 			if (in_array($operation, ['generate', 'sync', 'rebuild-media', 'rebuild-thumbnail'], true)) {
@@ -176,10 +190,15 @@ final class Manager
 					fn($n, $label) => $this->history->progress($id, $n, $label), $files);
 			}
 			$guard();
-			if (in_array($operation, self::MEDIA, true)) {
-				$delivery->media($operation, $collection, $roots, $files, $report, $guard);
+			if ($operation === 'sync') {
+				// An interrupted publication must be resumable without another scan.
+				$this->history->saveBaseline($id, $snapshot);
+				$snapshot = null;
 			}
-			$this->complete($id, $operation, $report, compact('collection', 'files', 'processing'));
+			if (in_array($operation, self::MEDIA, true)) {
+				$delivery->media($operation, $collection, $roots, $report, $guard, $previewId);
+			}
+			$this->complete($id, $operation, $report, $snapshot);
 		} catch (Throwable $error) {
 			$message = $error instanceof RuntimeException && !$error instanceof \PDOException
 				? $error->getMessage() : 'Job failed. Check the local configuration and storage.';

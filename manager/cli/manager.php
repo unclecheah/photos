@@ -30,7 +30,7 @@ try {
 		}
 		$publish = in_array('--publish', $argv, true);
 		$preview = 0;
-		if (Manager\Maintenance::action($command)) {
+		if (Manager\Maintenance::action($command) || $command === 'reconcile') {
 			foreach ($sections as $arg) {
 				if (preg_match('/^--confirm=(\d+)$/D', $arg, $match)) $preview = (int)$match[1];
 			}
@@ -50,6 +50,7 @@ try {
 	} else {
 		echo "Usage: php manager/cli/manager.php <command> [sections] [--publish]\n";
 		echo "Media: scan generate verify rebuild-media rebuild-thumbnail plan-upload upload sync verify-remote\n";
+		echo "Manual uploads: plan-reconcile then reconcile --confirm=<preview job id> (local records only)\n";
 		echo "Website: check build plan-website deploy (select frontend backend config branding)\n";
 		echo "Deploying to a hosted top-level folder also requires --confirm-root=<public-folder>\n";
 		echo "Maintenance: plan-<action> then <action> --confirm=<preview job id> [--publish]\n";

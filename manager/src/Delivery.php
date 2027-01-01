@@ -18,7 +18,7 @@ final class Delivery
 	private function publisher(string $identity): Publisher
 	{
 		$target = $this->config['target']['id'] . ':' . $identity;
-		return new Publisher($this->connection, $this->connection->open(), $this->history->publication($target));
+		return new Publisher($this->connection, null, $this->history->publication($target));
 	}
 
 	public function website(string $operation, array $sections, array &$report): void
@@ -33,7 +33,7 @@ final class Delivery
 				? 'Local rehearsal target checked. No hosting connection was made.'
 				: 'Authenticated and checked the account mapping. No files changed.';
 			if ($target instanceof CurlTarget) $report['message'] .= $target->serverChecksums()
-				? ' Server-side SHA-256 is available.' : ' Verification will use downloads. Check the PHP backend deployment and HTTPS address.';
+				? ' Server-side SHA-256 is available.' : ' Media transfers require server-side SHA-256. Check the PHP backend deployment and HTTPS address.';
 			return;
 		}
 		if ($operation === 'build') $sections = ['frontend'];
@@ -56,23 +56,24 @@ final class Delivery
 			fn($n, $name) => $this->history->progress($this->id, $n, $name), $guard, $guard);
 	}
 
-	public function media(string $operation, string $collection, array $roots, array $files, array &$report, callable $guard): void
+	public function media(string $operation, string $collection, array $roots, array &$report, callable $guard, int $previewId): void
 	{
 		$entries = Destinations::media($roots, $report);
-		$beforeRemoval = function () use ($roots, $files, $entries, $report, $guard) {
+		if (in_array($operation, ['plan-reconcile', 'reconcile'], true)) {
+			$signature = $operation === 'reconcile' ? $this->history->confirmedPlan($previewId, $operation, $this->config) : null;
+			$identity = $this->config['target']['id'] . ':collection:' . $collection;
+			$ledger = $this->history->publication($identity);
+			(new Reconciliation($this->connection, $ledger, $collection))->run($this->id, $entries, $report, $signature,
+				fn($n, $label) => $this->history->progress($this->id, $n, $label), $guard);
+			return;
+		}
+		$beforeRemoval = function () use ($roots, $entries, $report, $guard) {
 			$guard();
-			$fresh = (new Inventory($roots))->collect(static function () {});
-			if (array_keys($fresh) !== array_keys($files)) throw new RuntimeException('Source folders changed. Remote cleanup suspended.');
-			foreach ($files as $name => $item) {
-				if ($fresh[$name]['digest'] !== $item['digest'] || $fresh[$name]['missing']) {
-					throw new RuntimeException('Source or output changed. Remote cleanup suspended.');
-				}
-			}
 			if (Destinations::media($roots, $report) !== $entries) throw new RuntimeException('Output paths changed.');
 			$guard();
 		};
 		$this->publisher('collection:' . $collection)->run($this->id, $report, $entries, ['media'],
 			in_array($operation, ['upload', 'sync'], true), fn($n, $name) => $this->history->progress($this->id, $n, $name),
-			$guard, $beforeRemoval);
+			$guard, $beforeRemoval, $operation === 'verify-remote');
 	}
 }

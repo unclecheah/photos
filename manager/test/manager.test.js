@@ -23,7 +23,7 @@ test('natural ordering, hidden files, pairing, missing outputs and read-only rep
 	assert.equal(readFileSync(join(paths.originals, '2.heic'), 'utf8'), '2.heic');
 });
 
-test('edits with equal size and timestamp, nested moves, additions and deletions', t => {
+test('scans reuse size and timestamp matches, Verify catches silent edits', t => {
 	const { paths, scan } = collection(t);
 	const dir = paths.originals;
 	for (const name of ['a.jpg', 'b.jpeg', 'c.avi']) writeFileSync(join(dir, name), name);
@@ -37,7 +37,9 @@ test('edits with equal size and timestamp, nested moves, additions and deletions
 	renameSync(join(dir, 'c.avi'), join(dir, 'c.bak'));
 	writeFileSync(join(dir, 'x.mkv'), 'new');
 	const result = scan();
-	for (const key of ['added', 'edited', 'moved', 'deleted']) assert.equal(result.counts[key], 1);
+	for (const key of ['added', 'moved', 'deleted']) assert.equal(result.counts[key], 1);
+	assert.equal(result.counts.edited, 0);
+	assert.equal(scan('verify').counts.edited, 1);
 	assert.equal(result.items.find(item => item.status === 'moved').before, 'b.jpeg');
 	assert.equal(scan().counts.unchanged, 3);
 });

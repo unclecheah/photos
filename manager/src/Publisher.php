@@ -9,16 +9,25 @@ final class Publisher
 {
 	public function __construct(
 		private Connection $connection,
-		private TransferTarget $target,
+		private ?TransferTarget $target,
 		private Publication $ledger,
 		private ?\Closure $wait = null
 	) {}
 
 	public function run(int $id, array &$report, array $entries, array $scopes, bool $write,
-		callable $progress, callable $guard, callable $beforeRemoval): void
+		callable $progress, callable $guard, callable $beforeRemoval, bool $audit = false): void
 	{
 		$owned = $this->ledger->files($scopes);
-		$this->target->check();
+		$media = $scopes === ['media'];
+		$plan = $media && !$audit ? new MediaPlan($entries, $owned) : null;
+		$online = !$plan || ($write && $plan->pending());
+		if ($online) {
+			$this->target ??= $this->connection->open();
+			$this->target->check();
+			if ($media && $this->target instanceof CurlTarget && !$this->target->serverChecksums()) {
+				throw new TransferFailure('Server-side SHA-256 unavailable. No media transferred. Check the PHP backend and retry.');
+			}
+		}
 		$report['transfers'] = [];
 		$counts = &$report['counts'];
 		$counts += ['uploaded' => 0, 'withdrawn' => 0, 'matched' => 0, 'toUpload' => 0, 'toRemove' => 0, 'blocked' => 0];
@@ -34,7 +43,9 @@ final class Publisher
 		$total = count($paths);
 		$destinations = array_map($this->connection->map(...), $paths);
 		$checking = static fn($index, $path) => $progress($index, 'Checking ' . ($index + 1) . " of $total · $path");
-		foreach ($this->target->compare($destinations, $checking) as $index => $current) {
+		$comparison = $plan ? $plan->compare($paths, $destinations, $online ? $this->target : null, $checking)
+			: $this->target->compare($destinations, $checking);
+		foreach ($comparison as $index => $current) {
 			$path = $paths[$index];
 			$entry = $entries[$path] ?? null;
 			$record = $owned[$path] ?? null;
@@ -51,15 +62,16 @@ final class Publisher
 				$action = $current ? 'replace' : 'upload';
 				$counts['toUpload']++;
 			} else {
-				$action = $record['verified'] === $current ? 'unchanged' : 'recover';
+				$action = $record['verified'] === $current && !$record['staged'] ? 'unchanged' : 'recover';
 				$counts['matched']++;
 			}
 			$report['transfers'][] = compact('destination', 'scope', 'action');
 			$jobs[] = compact('entry', 'scope', 'path', 'current', 'expected', 'action', 'destination');
 		}
-		if ($scopes === ['media']) $report['message'] = $this->target->verificationSummary();
-		if (!$write || $counts['blocked']) return;
-		$media = $scopes === ['media'];
+		if ($audit) $this->ledger->reconcile($id, $owned, $jobs);
+		if ($plan) MediaPlan::moves($jobs, $report);
+		if ($media) $report['message'] = $online ? $this->target->verificationSummary() : 'Compared saved hashes locally. No connection opened.';
+		if (!$online || !$write || $counts['blocked']) return;
 		if ($media) $counts += ['failed' => 0, 'held' => 0, 'recovered' => 0];
 		$queue = new UploadQueue($this->target, $this->ledger, $this->wait);
 		try {
@@ -70,12 +82,12 @@ final class Publisher
 		if (!empty($counts['failed'])) {
 			throw new RuntimeException("{$counts['failed']} failed after retries · {$counts['held']} thumbnails held. Remote cleanup skipped. Run Upload again to resume.");
 		}
-		if (!$stale) return;
+		if (count($jobs) === count($entries)) return;
 		$guard();
 		$progress($total, 'Rechecking collection before cleanup');
 		$beforeRemoval();
 		$verify = static fn($index, $name) => $progress($total, 'Verifying ' . ($index + 1) . ' of ' . count($entries) . " before cleanup · $name");
-		foreach ($this->target->compare(array_slice($destinations, 0, count($entries)), $verify) as $index => $digest) {
+		foreach ($media ? [] : $this->target->compare(array_slice($destinations, 0, count($entries)), $verify) as $index => $digest) {
 			if ($digest !== $entries[$paths[$index]]['hash']) {
 				throw new RuntimeException('Published files changed. Cleanup suspended.');
 			}

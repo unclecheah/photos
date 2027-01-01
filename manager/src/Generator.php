@@ -45,7 +45,7 @@ final class Generator
 		try {
 			if ($reuse) {
 				$old = $this->tree->path($kind, $reuse['path']);
-				if (!$old || !@copy($old, $temp) || OutputTree::hash($temp) !== $reuse['hash']) {
+				if (!$old || !@copy($old, $temp)) {
 					throw new RuntimeException("Cannot reuse the previous output for $relative.");
 				}
 				$info = $reuse['info'];
@@ -54,7 +54,9 @@ final class Generator
 				$info = $this->render($source, $temp, $record);
 			}
 			$guard();
-			if ($this->tree->original($record['source']) !== $source || OutputTree::hash($source) !== $record['digest']) {
+			$stat = @stat($source);
+			if ($this->tree->original($record['source']) !== $source || !$stat || $stat['size'] !== $record['bytes']
+				|| $stat['mtime'] !== $record['modified']) {
 				throw new RuntimeException('Original changed during processing. Run generation again.');
 			}
 			if ($path !== $this->tree->path($kind, $relative) || OutputTree::hash($path) !== $previous) {
@@ -62,6 +64,7 @@ final class Generator
 			}
 			$hash = OutputTree::hash($temp);
 			if (!$hash) throw new RuntimeException("Missing temporary output for $relative.");
+			if ($reuse && $hash !== $reuse['hash']) throw new RuntimeException("Reused output changed for $relative.");
 			$this->ledger->stage($key, $record + compact('hash', 'info'));
 			if (!@rename($temp, $path)) throw new RuntimeException("Cannot place $relative. Close any program using it and retry.");
 			$this->ledger->accept($key);

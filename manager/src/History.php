@@ -101,15 +101,18 @@ final class History
 		return $data === false ? null : json_decode($data, true, 512, JSON_THROW_ON_ERROR);
 	}
 
+	public function saveBaseline(int $id, array $snapshot): void
+	{
+		$this->query('INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?)', [
+			$snapshot['collection'], $id, json_encode($snapshot, JSON_THROW_ON_ERROR),
+		]);
+	}
+
 	public function finish(int $id, string $state, ?string $message, ?array $report = null, ?array $snapshot = null): void
 	{
 		$this->db->beginTransaction();
 		try {
-			if ($snapshot) {
-				$this->query('INSERT OR REPLACE INTO snapshots VALUES (?, ?, ?)', [
-					$snapshot['collection'], $id, json_encode($snapshot, JSON_THROW_ON_ERROR),
-				]);
-			}
+			if ($snapshot) $this->saveBaseline($id, $snapshot);
 			$checked = $report ? ($report['counts']['affected'] ?? count($report['transfers'] ?? [])) : null;
 			if (isset($report['counts']['photo']) && !isset($report['transfers'])) {
 				$checked = $report['counts']['photo'] + $report['counts']['video'];

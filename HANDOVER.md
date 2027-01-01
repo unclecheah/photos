@@ -32,7 +32,7 @@ All 34 Manager tests and 26 Viewer tests passed, along with PHP syntax checks an
 
 ## Stage 8A review notes
 
-The owner's Production deployment completed in job 56. Media uploads 58 and 59 stopped with cURL error 18. The next Upload can resume from the verified records. The local [media retry queue](ARCHITECTURE.md#media-upload-retries) now continues other files, holds dependent thumbnails and retries interrupted files up to five times. Check the History report for failed, held and recovered files. A disposable FTPS server reproduced error 18 with reply 426 and verified recovery. The live server's reply for the earlier failures was not recorded. No hosted changes were made during this update.
+The owner's Production deployment completed in job 56. Media uploads 58 and 59 stopped with cURL error 18. The owner requested a stop during job 60. The worker was already gone when checked. A local-only comparison found 76 verified files, 2,158 pending and no deletions. Further uploads are manual. The local [media retry queue](ARCHITECTURE.md#media-upload-retries) now continues other files, holds dependent thumbnails and retries interrupted files up to five times. Check the History report for failed, held and recovered files. A disposable FTPS server reproduced error 18 with reply 426 and verified recovery. The live server's reply for the earlier failures was not recorded. No hosted changes were made during this update.
 
 The owner requested editable Test paths. The original review folders are now defaults. Top-level website deployment requires explicit folder confirmation. All 37 Manager tests passed after this update, including a disposable deployment blocked by an unrelated homepage. No change to the hosted review or production was authorised by this feature request.
 
@@ -42,9 +42,11 @@ The Manager now checks active job progress through a lightweight endpoint. The d
 
 FTPS reuses the upload session within a job and avoids repeated folder traversal. A short pause before the first data block on Windows prevents a small-file TLS shutdown stall seen with the local test server. The speed changes were tested locally only. Actual hosted performance remains unmeasured.
 
-The [server-side checksum update](ARCHITECTURE.md#server-side-media-verification) is implemented locally. Hosted deployment still needs owner approval. For an existing Viewer, deploy only **PHP backend** after reviewing the active profile and paths. Confirm server-side SHA-256 with **Check connection**. Preserve the generated private checksum key with the Manager database. No hosted files were changed during this update.
+[Incremental media publication](ARCHITECTURE.md#incremental-media-publication) uses the existing SQLite output and destination records. Keep the private checksum key with the database. Server-side hashing is required for hosted media. Use Verify destination to check for external changes and local Verify to catch edits that preserve original size and modification time.
 
-The disposable FTPS and HTTPS test verified 40 new media files before and after rename without media downloads, then compared them in two batches. Without the endpoint the previous fallback used 40 downloads for 40 uploads. Replacements and website files retain full checks after rename.
+The owner manually uploaded media. Production job 62 stopped because 2,155 destination files lacked ownership records. Another three had interrupted transfer records and 76 were already verified. Use [Reconcile destination](ARCHITECTURE.md#reconcile-destination) in Scan & Sync, review the results and confirm Register matching files before starting another job. Production reconciliation has not been run. The 67 Manager tests passed. A disposable FTPS and HTTPS test registered a manually copied media pair without transferring or changing files and verified that the next unchanged Upload stayed offline.
+
+The disposable FTPS and HTTPS tests verified 40 new files with one staged hash each and zero downloads. Unchanged Upload, Preview and Sync made no transfer requests. A cross-folder rename moved both files without uploading. Website deployment retains its separate checks.
 
 Clear remote media now previews file presence and verifies contents immediately before each deletion. A mismatch stops cleanup and preserves the file. Successful removals are recorded individually. Reset collection still verifies contents up front. The local FTPS test confirmed zero preview downloads and 40 verification reads for 40 removals. No hosted cleanup was run as part of this change.
 

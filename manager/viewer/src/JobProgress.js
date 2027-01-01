@@ -40,7 +40,7 @@ export class JobProgress {
 export function progressText(job, operation) {
 	if (job.state === 'queued') return operation + ' · Queued';
 	if (!job.current) return operation + ' · Starting…';
-	const numbered = /^(Checking|Uploading|Retrying|Removing|Verifying) \d+ of \d+\b/.test(job.current);
+	const numbered = /^(Checking|Uploading|Moving|Retrying|Removing|Verifying) \d+ of \d+\b/.test(job.current);
 	if (numbered) return job.current;
 	return operation + ' · ' + job.checked + ' checked · ' + job.current;
 }

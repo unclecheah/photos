@@ -13,7 +13,7 @@ final class Inventory
 	private array $files = [];
 	private array $directories = [];
 
-	public function __construct(private array $roots) {}
+	public function __construct(private array $roots, private array $previous = []) {}
 
 	public function collect(callable $progress): array
 	{
@@ -60,13 +60,18 @@ final class Inventory
 
 			$progress(count($this->files), $relative);
 			[$bytes, $modified] = $this->metadata($file);
-			$stream = @fopen($file, 'rb');
-			if (!$stream) throw new RuntimeException("Cannot read $relative. Check permissions.");
-			$hash = hash_init('sha256');
-			$read = @hash_update_stream($hash, $stream);
-			fclose($stream);
-			if ($read !== $bytes) throw new RuntimeException("Could not read all of $relative. Check the drive and scan again.");
-			$digest = hash_final($hash);
+			$old = $this->previous[$relative] ?? null;
+			if ($old && $old['bytes'] === $bytes && $old['modified'] === $modified) {
+				$digest = $old['digest'];
+			} else {
+				$stream = @fopen($file, 'rb');
+				if (!$stream) throw new RuntimeException("Cannot read $relative. Check permissions.");
+				$hash = hash_init('sha256');
+				$read = @hash_update_stream($hash, $stream);
+				fclose($stream);
+				if ($read !== $bytes) throw new RuntimeException("Could not read all of $relative. Check the drive and scan again.");
+				$digest = hash_final($hash);
+			}
 			$media = $prefix . pathinfo($name, PATHINFO_FILENAME) . ($type === 'photo' ? '.jpg' : '.mp4');
 			$thumbnail = $media . '.webp';
 			$missing = [];

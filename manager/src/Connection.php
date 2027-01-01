@@ -10,7 +10,8 @@ final class Connection
 	public const TEST = 'test.unclecheah.com';
 	public const REVIEW = self::TEST . '/photos-review';
 
-	public function __construct(private array $options, private string $storage, private string $profile = '') {}
+	public function __construct(private array $options, private string $storage, private string $profile = '',
+		private ?ChecksumClient $checksums = null) {}
 
 	public static function paths(array $options): array
 	{
@@ -78,8 +79,8 @@ final class Connection
 		}
 		$key = $this->checksumKey()->read();
 		$site = $summary['site'];
-		$client = null;
-		if ($key && str_contains($site, '.') && filter_var($site, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+		$client = $this->checksums;
+		if (!$client && $key && str_contains($site, '.') && filter_var($site, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
 			$client = new ChecksumClient('https://' . $summary['publicRoot'] . '/api/checksums.php', $key);
 		}
 		return new CurlTarget($options, $client);

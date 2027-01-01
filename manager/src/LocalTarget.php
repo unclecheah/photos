@@ -56,6 +56,11 @@ final class LocalTarget extends TransferTarget
 		if (!@copy($source, $this->resolve($temp, true))) throw new RuntimeException('Local staging failed.');
 	}
 
+	protected function prepareMove(string $from, string $to): void
+	{
+		$this->resolve($to, true);
+	}
+
 	protected function rename(string $temp, string $path): void
 	{
 		if (!@rename($this->resolve($temp), $this->resolve($path))) throw new RuntimeException("Could not install $path.");

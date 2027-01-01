@@ -9,6 +9,7 @@ import { Preview, operations, previewLinks, processing } from './Processing.js';
 import { confirmDeployment, mediaActions, transferJobs, transferReport, website, websiteJobs } from './Transfers.js';
 import { Profiles } from './Profiles.js';
 import { JobProgress, progressText } from './JobProgress.js';
+import { reconciliationReport } from './Reconciliation.js';
 import { maintenanceJobs, maintenance, maintenanceReport, confirmMaintenance } from './Maintenance.js';
 import './manager.css';
 
@@ -55,6 +56,12 @@ class ManagerApp {
 			}
 			const publishing = ['deploy', 'upload', 'sync'].includes(operation) && target.protocol !== 'local';
 			const site = target.host + ' · ' + target.publicRoot + '/';
+			if (operation === 'reconcile') {
+				const previewId = Number(event.currentTarget.dataset.reconcileId);
+				if (!window.confirm('Update local records for ' + site + '? Matching files will be managed by future uploads and cleanup. No remote files will change.')) return;
+				this.action('process', { operation, config: this.#config, confirm: true, previewId }, '#scan');
+				return;
+			}
 			let confirmedRoot = '';
 			if (publishing && operation === 'deploy') {
 				if (!confirmDeployment(target, sections)) return;
@@ -171,10 +178,15 @@ class ManagerApp {
 			}
 			else if (page === 'report' && !job) html = '<a href="#history">Return to recent scans</a>';
 			else {
-				if (job?.counts) report = new Report(await this.request('report?id=' + job.id), previewLinks);
+				const data = job?.counts ? await this.request('report?id=' + job.id) : null;
 				if (rev !== this.#revision) return;
-				html = overview(job, report, settings, page === 'dashboard');
-				if (page !== 'dashboard' && transferJobs.includes(job?.operation) && report?.report.transfers) html = transferReport(job, report.report) + html;
+				if (['scan', 'report'].includes(page) && ['plan-reconcile', 'reconcile'].includes(job?.operation) && data?.transfers) {
+					html = reconciliationReport(job, data, page === 'scan' && !active && jobs[0]?.id === job.id);
+				} else {
+					if (data) report = new Report(data, previewLinks);
+					html = overview(job, report, settings, page === 'dashboard');
+					if (page !== 'dashboard' && transferJobs.includes(job?.operation) && data?.transfers) html = transferReport(job, data) + html;
+				}
 				if (page === 'scan') html = mediaActions(config.target, active) + html;
 				if (page === 'processing') html = processing(active, job) + html;
 			}

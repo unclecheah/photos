@@ -16,6 +16,23 @@ abstract class TransferTarget
 
 	public function reconnect(): void {}
 
+	protected function prepareMove(string $from, string $to): void {}
+
+	final public function move(string $from, string $to, string $digest): void
+	{
+		$this->prepareMove($from, $to);
+		if ($this->hash($from) !== $digest || $this->exists($to)) {
+			throw new RuntimeException("Move blocked. Check $from and $to.");
+		}
+		try {
+			$this->rename($from, $to);
+			if (!$this->exists($to) || $this->exists($from)) throw new RuntimeException("Move failed for $to.");
+		} catch (TransferFailure $error) {
+			$error->renameAttempted = true;
+			throw $error;
+		}
+	}
+
 	public function serverChecksums(): bool
 	{
 		return false;
@@ -41,9 +58,9 @@ abstract class TransferTarget
 
 	final public function put(string $source, string $path, string $digest, ?string $previous, string $scope): void
 	{
-		$newMedia = $scope === 'media' && $previous === null;
-		if ($newMedia) clearstatcache(true, $source);
-		$bytes = $newMedia ? @filesize($source) : null;
+		$media = $scope === 'media';
+		if ($media) clearstatcache(true, $source);
+		$bytes = $media ? @filesize($source) : null;
 		if ($bytes === false) throw new RuntimeException("Cannot check upload size for $path.");
 		$temp = dirname($path) . '/.pm-' . bin2hex(random_bytes(16)) . '.part';
 		try {
@@ -58,9 +75,9 @@ abstract class TransferTarget
 				throw $error;
 			} catch (RuntimeException $error) {
 				// Some servers refuse rename over an existing file. Keep the old version until verification.
-				if (!$previous || $this->hash($path) !== $previous || $this->hash($temp) !== $digest) throw $error;
+				if (!$previous || $this->hash($path) !== $previous || (!$media && $this->hash($temp) !== $digest)) throw $error;
 				try {
-					$this->replace($temp, $path, $digest, $previous);
+					$this->replace($temp, $path, $digest, $previous, $bytes);
 				} catch (TransferFailure $failure) {
 					// Never replay a two-step replacement with an uncertain backup.
 					throw new RuntimeException("Check replacement of $path. " . $failure->getMessage());
@@ -74,10 +91,9 @@ abstract class TransferTarget
 			}
 			throw $error;
 		}
-		// Keep the single-download fallback when server verification is unavailable.
+		// Media is hashed once while hidden. Confirm the rename using the directory listing.
 		try {
-			$installed = !$newMedia || ($this->size($path) === $bytes && !$this->exists($temp));
-			if ($installed && (!$newMedia || $this->serverChecksums())) $installed = $this->hash($path) === $digest;
+			$installed = $media ? $this->size($path) === $bytes && !$this->exists($temp) : $this->hash($path) === $digest;
 		} catch (TransferFailure $error) {
 			$error->renameAttempted = true;
 			throw $error;
@@ -85,13 +101,15 @@ abstract class TransferTarget
 		if (!$installed) throw new RuntimeException("Final verification failed for $path.");
 	}
 
-	private function replace(string $temp, string $path, string $digest, string $previous): void
+	private function replace(string $temp, string $path, string $digest, string $previous, ?int $bytes): void
 	{
 		$backup = $temp . '.old';
 		$this->rename($path, $backup);
 		try {
 			$this->rename($temp, $path);
-			if ($this->hash($path) !== $digest) throw new RuntimeException("Replacement check failed for $path.");
+			if ($bytes !== null ? $this->size($path) !== $bytes : $this->hash($path) !== $digest) {
+				throw new RuntimeException("Replacement check failed for $path.");
+			}
 		} catch (\Throwable $failure) {
 			if ($this->hash($path) === null) $this->rename($backup, $path);
 			throw $failure;

@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 namespace Manager;
 
-// Only a signed answer to this exact request may replace a full file read.
+// Only a signed answer to this exact request may verify hosted media.
 final class ChecksumClient
 {
 	private \CurlHandle $http;
@@ -32,6 +32,14 @@ final class ChecksumClient
 			$this->failed = !$this->ready;
 		}
 		return $this->ready;
+	}
+
+	public function retry(): void
+	{
+		if ($this->failed) {
+			$this->ready = false;
+			$this->failed = false;
+		}
 	}
 
 	public function fetch(array $paths): ?array

@@ -86,6 +86,7 @@ final class CurlTarget extends TransferTarget
 		$this->handle = curl_init();
 		$this->uploader = null;
 		$this->folders = [];
+		$this->checksums?->retry();
 	}
 
 	private function request(string $relative, array $options = [], ?\CurlHandle $handle = null): string
@@ -207,15 +208,11 @@ final class CurlTarget extends TransferTarget
 	// Batch independent comparisons only. Never reuse results for a subsequent write or removal.
 	public function compare(array $paths, callable $progress): iterable
 	{
-		if (!$paths || $this->relative(reset($paths)) === null || !$this->serverChecksums()) {
+		if (!$paths || $this->relative(reset($paths)) === null) {
 			yield from parent::compare($paths, $progress);
 			return;
 		}
 		foreach (array_chunk($paths, 24, true) as $chunk) {
-			if (!$this->serverChecksums()) {
-				yield from parent::compare($chunk, $progress);
-				continue;
-			}
 			$pending = [];
 			$bytes = 0;
 			foreach ($chunk as $index => $path) {
@@ -236,22 +233,26 @@ final class CurlTarget extends TransferTarget
 	private function batch(array $paths): iterable
 	{
 		$relative = array_map($this->relative(...), array_values(array_filter($paths)));
-		$results = !$relative || in_array(null, $relative, true) ? null : $this->checksums->fetch($relative);
-		if ($results !== null) $this->serverReads += count($results);
+		$results = $relative ? $this->remoteHashes($relative) : [];
 		$i = 0;
 		foreach ($paths as $index => $path) {
-			yield $index => $path === null ? null : ($results[$i++] ?? $this->download($path));
+			yield $index => $path === null ? null : $results[$i++];
 		}
+	}
+
+	private function remoteHashes(array $paths): array
+	{
+		$results = $this->checksums?->fetch($paths);
+		if ($results === null) throw new TransferFailure('Server-side SHA-256 unavailable. Check the PHP backend and HTTPS address. No media downloaded.');
+		$this->serverReads += count($results);
+		return $results;
 	}
 
 	public function hash(string $path): ?string
 	{
 		if (!$this->exists($path)) return null;
 		$relative = $this->relative($path);
-		if ($relative !== null && ($result = $this->checksums?->fetch([$relative])) !== null) {
-			$this->serverReads++;
-			return $result[0];
-		}
+		if ($relative !== null) return $this->remoteHashes([$relative])[0];
 		return $this->download($path);
 	}
 
@@ -268,6 +269,9 @@ final class CurlTarget extends TransferTarget
 
 	protected function send(string $source, string $temp): void
 	{
+		if ($this->relative($temp) !== null && !$this->serverChecksums()) {
+			throw new TransferFailure('Server-side SHA-256 unavailable. Media upload deferred.');
+		}
 		$this->directory($temp, true);
 		$file = @fopen($source, 'rb');
 		if (!$file) throw new RuntimeException('Cannot open verified local file.');
@@ -290,8 +294,15 @@ final class CurlTarget extends TransferTarget
 		}
 	}
 
+	protected function prepareMove(string $from, string $to): void
+	{
+		$this->directory($to, true);
+		unset($this->folders[dirname($from)], $this->folders[dirname($to)]);
+	}
+
 	protected function rename(string $temp, string $path): void
 	{
+		unset($this->folders[dirname($temp)]);
 		$from = $this->argument($temp);
 		$to = $this->argument($path);
 		$this->command($this->ssh ? ["rename $from $to"] : ["RNFR $from", "RNTO $to"], dirname($path));

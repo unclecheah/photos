@@ -32,7 +32,8 @@ final class LocalSync
 		} else {
 			$profile = $type === 'photo' ? $this->processing['photo'] : ['height' => $this->processing['video']['height']];
 		}
-		return compact('source', 'type', 'kind', 'profile') + ['path' => $file[$kind], 'digest' => $file['digest']];
+		return compact('source', 'type', 'kind', 'profile') + ['path' => $file[$kind], 'digest' => $file['digest'],
+			'bytes' => $file['bytes'], 'modified' => $file['modified']];
 	}
 
 	private function signature(array $row): string
@@ -52,14 +53,29 @@ final class LocalSync
 
 	public function plan(array &$report, array $files): void
 	{
+		$stored = !empty($report['stored']);
 		foreach ($report['items'] as $index => &$item) {
 			if ($item['status'] === 'deleted') continue;
 			$name = $item['name'];
 			foreach (['media', 'thumbnail'] as $kind) {
 				$record = $this->expected($name, $files[$name], $kind);
 				$key = OutputTree::key($kind, $record['path']);
-				$hash = OutputTree::hash($this->tree->path($kind, $record['path']));
-				$owned = $this->owned($key, $hash, $this->obsolete[$key] ?? null);
+				$path = $this->tree->path($kind, $record['path']);
+				$entry = $this->obsolete[$key] ?? null;
+				$known = $entry['verified'] ?? null;
+				$cached = $known && !$entry['staged'] && $record['path'] === $known['path'];
+				$present = $path && is_file($path);
+				if ($stored && !$present) {
+					$item['missing'][] = $kind;
+					$report['counts'][$kind]++;
+				}
+				if ($stored || ($cached && in_array($this->operation, ['scan', 'generate', 'sync'], true))) {
+					$owned = $present && $cached ? $known : null;
+					$hash = $owned['hash'] ?? null;
+				} else {
+					$hash = OutputTree::hash($path);
+					$owned = $this->owned($key, $hash, $entry);
+				}
 				unset($this->obsolete[$key]);
 				if ($hash && !$owned) {
 					$item['issues'][] = "Unmanaged or externally modified $kind. Move it aside before generating.";
@@ -75,13 +91,18 @@ final class LocalSync
 				}
 				$item['pending'][] = $kind;
 				$this->counts['pending']++;
-				if ($selected) $this->tasks[] = compact('index', 'record', 'hash');
+				if (!$stored && $selected) $this->tasks[] = compact('index', 'record', 'hash');
 			}
 		}
 		unset($item);
 		foreach ($this->obsolete as $key => $entry) {
 			$old = $entry['verified'] ?? $entry['staged'];
 			if (OutputTree::key($old['kind'], $old['path']) !== $key) throw new RuntimeException('Inconsistent output history.');
+			if ($stored) {
+				$this->counts['obsolete']++;
+				$report['obsolete'][] = $old['kind'] . ' · ' . $old['path'];
+				continue;
+			}
 			$hash = OutputTree::hash($this->tree->path($old['kind'], $old['path']));
 			$owned = $this->owned($key, $hash, $entry);
 			if ($hash && !$owned) throw new RuntimeException("Obsolete output changed outside the Manager. Check {$old['path']}.");
@@ -126,20 +147,11 @@ final class LocalSync
 		if (!in_array($this->operation, ['generate', 'sync'], true) || !$this->obsolete) return;
 		$progress(count($files), 'Rechecking originals before cleanup');
 		$guard();
-		$fresh = (new Inventory($this->roots))->collect(static function () {});
+		$fresh = (new Inventory($this->roots, $files))->collect(static function () {});
 		if (array_keys($files) !== array_keys($fresh)) throw new RuntimeException('Originals changed. Cleanup suspended.');
 		foreach ($fresh as $name => $file) {
 			if ($file['digest'] !== $files[$name]['digest'] || $file['missing']) {
 				throw new RuntimeException('Originals or expected outputs changed. Cleanup suspended.');
-			}
-		}
-		foreach ($report['items'] as $item) {
-			if ($item['status'] === 'deleted') continue;
-			foreach (['media', 'thumbnail'] as $type) {
-				$path = $this->tree->path($type, $item[$type]);
-				if (!$path || OutputTree::hash($path) !== $item['outputs'][$type]['hash']) {
-					throw new RuntimeException('An expected output changed. Cleanup suspended.');
-				}
 			}
 		}
 		// Withdraw thumbnails before their media. Never recurse or remove directories.

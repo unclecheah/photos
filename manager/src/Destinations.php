@@ -46,7 +46,7 @@ final class Destinations
 				self::check('media', $target);
 				$path = $tree->path($type, $name);
 				$hash = $item['outputs'][$type]['hash'] ?? null;
-				if (!$hash || !$path || OutputTree::hash($path) !== $hash) {
+				if (!$hash || !$path || !is_file($path)) {
 					throw new RuntimeException("Verify or generate $name before uploading.");
 				}
 				$entries[$target] = ['scope' => 'media', 'source' => $path, 'hash' => $hash];

@@ -64,7 +64,12 @@ export function mediaActions(target, active) {
 			return `<button class="btn ${key === 'plan-upload' ? 'btn-primary' : 'btn-outline-secondary'}" data-transfer="${key}"
 				${active || (write && !target.publish) ? 'disabled' : ''}>${operations[key]}</button>`;
 		}).join('')}</div>
-		<p>Sync scans and generates locally before uploading. Upload retries interrupted files up to five times after other transfers finish. Remote cleanup waits for all uploads to succeed. <a href="#processing">Local processing →</a></p>
+		<p>Preview and Upload use saved hashes. Choose Sync to include changes to originals, or Verify destination to check published files. Upload retries interrupted files up to five times before cleanup. <a href="#processing">Local processing →</a></p>
+		<div class="job-actions">
+			<button class="btn btn-outline-secondary" data-transfer="plan-reconcile" ${active ? 'disabled' : ''}>
+				<i class="bi bi-arrow-left-right"></i>Reconcile destination</button>
+			<small>Preview files uploaded manually and register matching copies without transferring them.</small>
+		</div>
 	</section>`;
 }
 
@@ -84,11 +89,13 @@ export function transferReport(job, report) {
 		const attempts = errors + (row.done ? 1 : 0);
 		const details = errors ? `<details><summary>${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}</summary>
 			${row.errors.map((error, i) => `<small>${i + 1}. ${escape(error)}</small>`).join('')}</details>` : '';
-		return `<tr class="${errors || row.held ? 'transfer-issue' : ''}"><td>${escape(row.destination)}${details}</td><td>${escape(row.scope)}</td>
+		const from = row.from ? '<small>Moved from ' + escape(row.from) + '</small>' : '';
+		return `<tr class="${errors || row.held ? 'transfer-issue' : ''}"><td>${escape(row.destination)}${from}${details}</td><td>${escape(row.scope)}</td>
 			<td>${escape(row.action)}</td><td>${errors || row.held ? `<span class="badge-state ${row.done ? 'complete' : 'failed'}">${state}</span>` : state}</td></tr>`;
 	}).join('');
 	const totals = c?.uploaded !== undefined ? [['Uploaded', c.uploaded], ['Removed', c.withdrawn], ['Matched', c.matched],
 		['To upload', c.toUpload], ['To remove', c.toRemove], ['Protected', c.blocked]] : [];
+	if (c?.relocated || c?.toMove) totals.push(['Moved', c.relocated], ['To move', c.toMove]);
 	if (issues.length) totals.push(['Failed', c.failed], ['Thumbnails held', c.held], ['Recovered', c.recovered]);
 	return `<section class="panel results transfer-report">
 		<div class="heading"><div><h2>${operations[job.operation]} <span class="badge-state ${job.state}">${job.state}</span></h2>

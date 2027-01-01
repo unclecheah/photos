@@ -93,13 +93,13 @@ async def exercise(profile, root):
 	$config['publicRoot'] = 'test.unclecheah.com/photos-review';
 	$config['privateRoot'] = 'photos-test';
 	$connection = new Manager\Connection($config, $argv[1]);
-	if (PHP_OS_FAMILY === 'Windows' && !isset($config['testUrl'])) {
+	if (PHP_OS_FAMILY === 'Windows') {
 		$config['protectedPassword'] = Manager\Credentials::seal(getenv('TEST_PASSWORD'), $connection->summary()['id']);
 		unset($config['passwordEnv']);
 		$connection = new Manager\Connection($config, $argv[1]);
 	}
-	$remote = isset($config['testUrl']) ? new Manager\CurlTarget($config,
-		new Manager\ChecksumClient($config['testUrl'] . '/api/checksums.php', $config['testKey'], $config['caFile'])) : $connection->open();
+	$client = new Manager\ChecksumClient($config['testUrl'] . '/api/checksums.php', $config['testKey'], $config['caFile']);
+	$remote = (new Manager\Connection($config, dirname($argv[1]), '', $client))->open();
 	$remote->check();
 	if ($config['protocol'] === 'ftps') {
 		foreach (['photos', 'thumbnails'] as $part) {
@@ -132,8 +132,8 @@ async def check_hashes(profile, root, commands):
 		secure = {**profile, **https}
 		commands.clear()
 		await exercise(secure, root)
-		if commands['RETR'] or sizes[:81] != [0] + [1] * 80:
-			raise RuntimeError(f'Expected staged and final hashes without downloads: {commands}')
+		if commands['RETR'] or sizes[:41] != [0] + [1] * 40:
+			raise RuntimeError(f'Expected one staged hash per upload without downloads: {commands}')
 		sizes.clear()
 		setup = r'''
 		require "manager/src/bootstrap.php";
@@ -154,21 +154,23 @@ async def check_hashes(profile, root, commands):
 		} catch (RuntimeException $error) {
 			if (!str_contains($error->getMessage(), 'Destination changed')) throw $error;
 		}
-		$target->remove($paths[0], $digests[0]);
 		''')
-		if commands['RETR'] or sizes != [0, 24, 16, 1, 1]:
+		if commands['RETR'] or sizes != [0, 24, 16, 1]:
 			raise RuntimeError(f'Unexpected server-side checksum batches: {sizes}')
 		await php(secure, root, setup + r'''
 		foreach (['/forged', '/unavailable'] as $route) {
 			$target = $open($route);
-			if ($target->hash($paths[1]) !== array_values($published)[1] || $target->serverChecksums()) {
-				throw new Exception('Bad response or fallback');
+			try {
+				$target->hash($paths[1]);
+				throw new Exception('Invalid response accepted');
+			} catch (Manager\TransferFailure $error) {
+				if (!str_contains($error->getMessage(), 'SHA-256')) throw $error;
 			}
 		}
 		''')
-		if commands['RETR'] != 2:
-			raise RuntimeError('Expected two fallback downloads')
-		print('Signed HTTPS verified 40 new uploads, replacements, batches of 24 + 16 and removal without downloads. Forged and unavailable responses used fallback.')
+		if commands['RETR']:
+			raise RuntimeError('Media must never be downloaded')
+		print('Signed HTTPS verified 40 new uploads, replacements, batches of 24 + 16 and removal without downloads. Forged and unavailable responses were rejected.')
 
 async def cleanup(profile, root, commands):
 	for name in ['originals', 'photos', 'thumbnails']:
@@ -177,7 +179,8 @@ async def cleanup(profile, root, commands):
 	require "manager/src/bootstrap.php";
 	$root = dirname($argv[1]);
 	$config = json_decode(getenv("TEST_CONNECTION"), true) + ['allowPublish' => true];
-	$settings = new Manager\Settings("$root/settings.json", "$root/sample", new Manager\Connection($config, $root));
+	$settings = new Manager\Settings("$root/settings.json", "$root/sample", new Manager\Connection($config, $root, '',
+		new Manager\ChecksumClient($config['testUrl'] . '/api/checksums.php', $config['testKey'], $config['caFile'])));
 	$history = new Manager\History($root);
 	$app = new Manager\Manager($settings, $history);
 	'''
@@ -198,21 +201,32 @@ async def cleanup(profile, root, commands):
 	$id = $app->start('clear-remote', false, null, [], true, $app->status()['jobs'][0]['id']);
 	if ($app->report($id)['counts']['completed'] !== 40) throw new Exception('Incomplete cleanup');
 	''')
-	if commands['RETR'] != 40 or commands['DELE'] != 40 or list((root / 'home').rglob('File #*')):
+	if commands['RETR'] or commands['DELE'] != 40 or list((root / 'home').rglob('File #*')):
 		raise RuntimeError(f'Unexpected remote cleanup: {commands}')
-	print('FTPS cleanup verified 0 preview downloads and 40 reads for 40 removals')
+	print('FTPS cleanup verified zero downloads and 40 signed hashes for 40 removals')
 
 async def retry_upload(profile, root, handler):
 	handler.commands.clear()
 	handler.fail_next_upload = True
-	await php(profile, root, r'''
+	setup = r'''
 	require "manager/src/bootstrap.php";
 	$root = dirname($argv[1]);
 	$config = json_decode(getenv("TEST_CONNECTION"), true) + ['allowPublish' => true];
-	$settings = new Manager\Settings("$root/settings.json", "$root/sample", new Manager\Connection($config, $root));
+	$settings = new Manager\Settings("$root/settings.json", "$root/sample", new Manager\Connection($config, $root, '',
+		new Manager\ChecksumClient($config['testUrl'] . '/api/checksums.php', $config['testKey'], $config['caFile'])));
 	$app = new Manager\Manager($settings, new Manager\History($root));
+	'''
+	await php(profile, root, setup.replace('/api/checksums.php', '/unavailable') + r'''
 	foreach (['a','b'] as $file) copy('viewer/src/sample/tiles/kyoto.webp', "$root/sample/originals/$file.webp");
-	$id = $app->start('sync', false, null, [], true);
+	$app->start('sync', false, null, [], true);
+	$job = $app->status()['jobs'][0];
+	if ($job['state'] !== 'failed' || !str_contains($job['error'], 'SHA-256')) throw new Exception('Missing service did not stop Sync');
+	''')
+	if any(handler.commands[c] for c in ['STOR', 'RETR', 'DELE', 'RNTO']):
+		raise RuntimeError('Missing service allowed media transfers')
+	handler.commands.clear()
+	await php(profile, root, setup + r'''
+	$id = $app->start('upload', false, null, [], true);
 	$job = $app->status()['jobs'][0];
 	if ($job['state'] !== 'complete') throw new Exception($job['error']);
 	$r = $app->report($id);
@@ -224,6 +238,49 @@ async def retry_upload(profile, root, handler):
 	if handler.commands['STOR'] != 5 or handler.commands['USER'] < 6:
 		raise RuntimeError(f'Expected fresh connections for retry: {handler.commands}')
 	print('FTPS recovered one failed upload and published both media pairs')
+	handler.commands.clear()
+	await php(profile, root, setup + r'''
+	foreach (['upload','plan-upload','sync'] as $operation) {
+		$id = $app->start($operation, false, null, [], true);
+		if ($app->report($id)['counts']['matched'] !== 4) throw new Exception("Unexpected $operation plan");
+	}
+	''')
+	if handler.commands:
+		raise RuntimeError(f'Unchanged runs contacted FTP: {handler.commands}')
+	print('No FTP commands for unchanged Upload, Preview or Sync')
+	await php(profile, root, setup + r'''
+	mkdir("$root/sample/originals/album");
+	rename("$root/sample/originals/a.webp", "$root/sample/originals/album/new.webp");
+	$id = $app->start('sync', false, null, [], true);
+	$job = $app->status()['jobs'][0];
+	if ($job['state'] !== 'complete') throw new Exception($job['error']);
+	if ($app->report($id)['counts']['relocated'] !== 2) throw new Exception('Move did not complete');
+	''')
+	if handler.commands['RNTO'] != 2 or any(handler.commands[c] for c in ['RETR','STOR','DELE']):
+		raise RuntimeError(f'Expected two in-place moves: {handler.commands}')
+	print('Renamed the media pair across directories without transfers')
+	handler.commands.clear()
+	await php(profile, root, setup + r'''
+	copy('viewer/src/sample/tiles/kyoto.webp', "$root/sample/originals/manual.webp");
+	$app->start('generate');
+	$dest = "$root/home/test.unclecheah.com/photos-review/data";
+	foreach (['photos/manual.jpg', 'thumbnails/manual.jpg.webp'] as $name) copy("$root/sample/$name", "$dest/$name");
+	$id = $app->start('plan-reconcile');
+	$counts = $app->report($id)['counts'];
+	if ($counts['eligible'] !== 2 || $counts['managed'] !== 4) throw new Exception('Wrong manual matches');
+	$id = $app->start('reconcile', false, null, [], true, $id);
+	if ($app->report($id)['counts']['registered'] !== 2) throw new Exception('Could not register manual pair');
+	''')
+	if any(handler.commands[c] for c in ['STOR', 'RETR', 'DELE', 'RNFR', 'RNTO', 'MKD']):
+		raise RuntimeError(f'Reconciliation must be read-only on the destination: {handler.commands}')
+	print('Reconciled manual media via signed server hashes without transferring or modifying files')
+	handler.commands.clear()
+	await php(profile, root, setup + r'''
+	$id = $app->start('upload', false, null, [], true);
+	if ($app->report($id)['counts']['matched'] !== 6) throw new Exception('Registered pair not recognised');
+	''')
+	if handler.commands:
+		raise RuntimeError(f'Upload connected after reconciliation: {handler.commands}')
 
 async def main():
 	logging.disable(logging.INFO)
@@ -234,21 +291,28 @@ async def main():
 		(home / 'photos-test').mkdir()
 		server, thread, profile = start_ftp(home)
 		try:
-			await exercise(profile, root)
+			await check_hashes(profile, root, server.handler.commands)
 			counts = server.handler.batch
-			if counts['USER'] != 2 or counts['CWD'] >= 40 or counts['STOR'] != 40 or counts['RETR'] != 40:
+			if counts['USER'] != 2 or counts['CWD'] >= 40 or counts['STOR'] != 40 or counts['RETR'] != 0:
 				raise RuntimeError(f'Unexpected FTPS session, directory or verification counts: {counts}')
 			print(f"FTPS used {counts['USER']} logins and {counts['RETR']} verification downloads for {counts['STOR']} uploads")
-			await cleanup(profile, root, server.handler.commands)
-			await check_hashes(profile, root, server.handler.commands)
-			await retry_upload(profile, root, server.handler)
+			async with checksum_server(root) as (https, sizes):
+				secure = {**profile, **https}
+				await cleanup(secure, root, server.handler.commands)
+				if sizes != [0] + [1] * 40:
+					raise RuntimeError(f'Unexpected cleanup hashes: {sizes}')
+				sizes.clear()
+				await retry_upload(secure, root, server.handler)
+				if sizes != [0, 0, 1, 1, 1, 1, 0, 1, 1, 0, 6, 6]:
+					raise RuntimeError(f'Unexpected upload or move hashes: {sizes}')
 		finally:
 			server.close_all()
 			thread.join(2)
 		key = asyncssh.generate_private_key('ssh-ed25519')
 		async with await asyncssh.create_server(TestServer, '127.0.0.1', 0, server_host_keys=[key],
 				sftp_factory=lambda chan: asyncssh.SFTPServer(chan, chroot=str(home))) as listener:
-			await exercise(dict(protocol='sftp', port=listener.get_port(), hostKey=key.get_fingerprint()), root)
+			async with checksum_server(root) as (https, sizes):
+				await exercise(dict(protocol='sftp', port=listener.get_port(), hostKey=key.get_fingerprint(), caFile=profile["caFile"], **https), root)
 
 if __name__ == '__main__':
 	asyncio.run(main())

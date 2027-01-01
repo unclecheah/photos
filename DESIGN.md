@@ -132,7 +132,9 @@ Use the shared loading component for brief blocking actions. Long jobs show prog
 
 Show the current path when checking the destination. The check total includes media, thumbnails and obsolete managed paths. Once checking finishes, count uploads against the files that need writing and show the matched count separately. Before cleanup, label verification and removal independently. Update the notice without rebuilding the page on each poll.
 
-For Upload and Sync, show the retry number and filename during retries. When transfers fail, open the report with failed files first, followed by waiting thumbnails and files that recovered. Expand an attempt count to see the errors. Clear the filter to review every transfer. Keep automatic attempts together in one History report. Each manual run gets its own report.
+Preview uploads compares saved hashes locally. Label reports that reuse a saved scan and show remote moves separately from uploaded and removed files. Verify destination requests fresh hashes. For Upload and Sync, show the retry number and filename during retries. When transfers fail, open the report with failed files first, followed by waiting thumbnails and files that recovered. Expand an attempt count to see the errors. Clear the filter to review every transfer. Keep automatic attempts together in one History report. Each manual run gets its own report.
+
+In Scan & Sync, offer Reconcile destination for files copied manually. Show different contents, missing files and other collections’ files first, with matching and already managed paths collapsed. Offer Register matching files only for the latest fresh preview. Explain that future Upload and Sync runs can replace or remove registered files. Keep History read-only.
 
 ## Acceptance checks for implementation
 

@@ -58,9 +58,10 @@ test('new media verifies the hidden upload once and requires a complete rename w
 	for (const fault of ['missing', 'short', 'copied']) assert.match(put(fault).error, /Final verification failed/);
 });
 
-test('replacements and website deployments still detect same-size changes after rename', t => {
+test('media replacements check the old file and staged upload once, websites also verify after rename', t => {
 	const put = transfer(t);
-	for (const [scope, replace] of [['media', true], ['frontend', false], ['backend', false], ['config', false], ['branding', false]]) {
+	assert.deepEqual(put('ok', 'media', true).reads, ['temporary', 'final']);
+	for (const [scope, replace] of [['frontend', false], ['backend', false], ['config', false], ['branding', false]]) {
 		assert.match(put('changed', scope, replace).error, /Final verification failed/);
 	}
 });
@@ -93,12 +94,14 @@ test('preview, sync, no-op upload, missing remote file and verifying a changed d
 	assert.equal(scan('verify-remote').state, 'blocked');
 	assert.equal(scan('upload').counts.uploaded, 1);
 	writeFileSync(file, 'outside edit');
+	assert.equal(scan('upload').counts.matched, 2);
+	assert.equal(scan('verify-remote').state, 'blocked');
 	assert.equal(scan('upload').state, 'blocked');
 	assert.equal(readFileSync(file, 'utf8'), 'outside edit');
 	assert.ok(!existsSync(join(site, 'a.webp')));
 });
 
-test('a move publishes the replacement pair before removing a prior, locally cleaned pair', t => {
+test('a move renames both managed files in place without transfers or deletes', t => {
 	const { paths, scan, site } = setup(t);
 	const src = join(paths.originals, 'a.webp');
 	copyFileSync(original, src);
@@ -106,16 +109,97 @@ test('a move publishes the replacement pair before removing a prior, locally cle
 	renameSync(src, join(paths.originals, 'b.webp'));
 	assert.equal(scan('generate').counts.removed, 2);
 	assert.ok(existsSync(join(site, 'data/photos/a.jpg')));
-	assert.equal(scan('plan-upload').counts.toRemove, 2);
+	assert.equal(scan('plan-upload').counts.toMove, 2);
 	const result = scan('upload');
 	assert.equal(result.state, 'complete', result.error);
-	assert.deepEqual(result.transfers.map(item => item.action), ['upload','upload','remove','remove']);
-	assert.match(result.transfers[2].destination, /thumbnails\/a.jpg.webp$/);
+	assert.deepEqual(result.transfers.map(item => item.action), ['move','move']);
+	assert.equal(result.counts.uploaded, 0);
+	assert.equal(result.counts.withdrawn, 0);
+	assert.equal(result.counts.relocated, 2);
+	assert.match(result.transfers[1].from, /thumbnails\/a.jpg.webp$/);
+	assert.equal(scan('upload').counts.matched, 2);
 	assert.ok(!existsSync(join(site, 'data/photos/a.jpg')));
 	assert.ok(existsSync(join(site, 'data/photos/b.jpg')));
 	renameSync(join(paths.originals, 'b.webp'), join(paths.originals, '_b.webp'));
 	assert.equal(scan('sync').state, 'failed');
 	assert.ok(existsSync(join(site, 'data/photos/b.jpg')));
+});
+
+test('Upload uses the generated collection without rescanning originals, even after a failed Sync', t => {
+	const { paths, scan, site } = setup(t);
+	copyFileSync(original, join(paths.originals, 'a.webp'));
+	mkdirSync(join(site, 'data/photos'), { recursive: true });
+	const conflict = join(site, 'data/photos/a.jpg');
+	writeFileSync(conflict, 'protected');
+	assert.equal(scan('sync').state, 'blocked');
+	renameSync(conflict, join(site, 'saved'));
+	renameSync(join(paths.originals, 'a.webp'), join(paths.originals, '_away.webp'));
+	const upload = scan('upload');
+	assert.equal(upload.state, 'complete', upload.error);
+	assert.equal(upload.counts.uploaded, 2);
+	assert.equal(upload.stored, true);
+	assert.equal(scan('sync').state, 'failed');
+	assert.ok(existsSync(conflict));
+});
+
+test('preview needs no login and a no-op upload never opens a connection', t => {
+	const { paths, scan, config, write, run } = setup(t);
+	copyFileSync(original, join(paths.originals, 'a.webp'));
+	scan('generate');
+	config.connection = { protocol: 'ftps', host: 'example.invalid', user: 'fixture', home: '/', allowPublish: true };
+	write();
+	assert.equal(scan('plan-upload').counts.toUpload, 2);
+	const offline = run(String.raw`
+		$config = $settings->load();
+		[$roots,$key] = Manager\Roots::verify($config);
+		$ledger = $history->publication($config['target']['id'].':collection:'.$key);
+		foreach (Manager\Destinations::media($roots, $app->report(1)) as $path => $entry) {
+			$ledger->stage('media', $path, $entry['hash']);
+			$ledger->record(1, 'media', $path, 'upload', $entry['hash']);
+		}
+		$id = $app->start('upload',false,null,[],true);
+		echo json_encode($app->status()['jobs'][0] + $app->report($id));
+	`);
+	assert.equal(offline.state, 'complete', offline.error);
+	assert.match(offline.message, /No connection/);
+	assert.equal(offline.counts.matched, 2);
+});
+
+for (const operation of ['replace', 'remove', 'move']) {
+	test('protect changed remote bytes during ' + operation, t => {
+		const { paths, scan, site, config, write } = setup(t);
+		const source = join(paths.originals, 'a.webp');
+		copyFileSync(original, source);
+		copyFileSync(original, join(paths.originals, 'b.webp'));
+		scan('sync');
+		const remote = join(site, 'data/photos/a.jpg');
+		writeFileSync(remote, 'outside');
+		if (operation === 'replace') {
+			config.processing = { photo: { longEdge: 128 } };
+			write();
+		} else renameSync(source, join(paths.originals, operation === 'move' ? 'new.webp' : '_hidden.webp'));
+		const result = scan('sync');
+		assert.equal(result.state, 'failed', result.error);
+		assert.match(result.error, /Destination changed|Move blocked/);
+		assert.equal(readFileSync(remote, 'utf8'), 'outside');
+		assert.ok(!existsSync(join(site, 'data/photos/new.jpg')));
+	});
+}
+
+test('a deleted original requires generation and removes only its two managed outputs', t => {
+	const { paths, scan, site } = setup(t);
+	for (const name of ['a', 'b']) copyFileSync(original, join(paths.originals, name + '.webp'));
+	scan('sync');
+	renameSync(join(paths.originals, 'a.webp'), join(paths.originals, '_hidden.webp'));
+	scan();
+	assert.equal(scan('upload').state, 'blocked');
+	scan('generate');
+	const job = scan('upload');
+	assert.equal(job.counts.withdrawn, 2);
+	assert.equal(job.counts.uploaded, 0);
+	assert.equal(job.counts.matched, 2);
+	assert.ok(existsSync(join(site, 'data/photos/b.jpg')));
+	assert.ok(!existsSync(join(site, 'data/photos/a.jpg')));
 });
 
 test('selected website sections use separate public and private roots, preserving unselected files and media', t => {
