@@ -63,12 +63,9 @@ final class Maintenance
 			$destinations[] = ($target['protocol'] === 'local' ? 'Local rehearsal · manager/storage/rehearsal/' :
 				$target['name'] . ' · ' . $target['host'] . ' · ') . $target['publicRoot'] . '/data/';
 			$this->publication = $this->history->publication($target['id'] . ':collection:' . $collection);
-			foreach ($this->publication->files(['media']) as $key => $entry) {
-				$path = $connection->map($key);
-				$progress(count($this->tasks), "Checking $path");
-				$hash = $this->destination->hash($path);
-				if ($hash && !in_array($hash, [$entry['verified'], $entry['staged']], true)) throw new RuntimeException("Protected destination file $path. No files removed.");
-				$this->tasks[] = compact('key', 'path', 'hash') + ['remote' => true, 'thumbnail' => str_ends_with($path, '.webp')];
+			$this->remoteTasks($connection, $action, $progress);
+			if (!$execute && $action === 'clear-remote') {
+				$report['message'] = 'This preview checks which files exist. Each file is verified just before deletion. If a file has changed, cleanup stops and keeps that file. Earlier deletions remain in effect.';
 			}
 		}
 		if ($action !== 'clear-remote') {
@@ -105,7 +102,7 @@ final class Maintenance
 		usort($this->tasks, static fn($a, $b) => [$b['remote'], $b['thumbnail']] <=> [$a['remote'], $a['thumbnail']]);
 		$report['counts'] += ['local' => 0, 'destination' => 0];
 		foreach ($this->tasks as $task) {
-			if (!$task['hash']) continue;
+			if (!$task['present']) continue;
 			$group = $task['remote'] ? 'destination' : 'local';
 			$report['counts'][$group]++;
 			$report['rows'][] = ucfirst($group) . ' · ' . $task['path'];
@@ -126,6 +123,29 @@ final class Maintenance
 		if ($signature !== null && $signature !== $report['signature']) throw new RuntimeException('Files or records changed. Review a new preview before continuing.');
 	}
 
+	private function remoteTasks(Connection $connection, string $action, callable $progress): void
+	{
+		$entries = $this->publication->files(['media']);
+		$total = count($entries);
+		foreach ($entries as $key => $entry) {
+			$path = $connection->map($key);
+			$index = count($this->tasks);
+			$progress($index, 'Checking ' . ($index + 1) . " of $total · $path");
+			$expected = [$entry['verified'], $entry['staged']];
+			if ($action === 'clear-remote') {
+				// Bind the preview to presence and ownership. Read the bytes only at removal.
+				$present = $this->destination->exists($path);
+			} else {
+				// Reset also clears local outputs, so check every destination file up front.
+				$hash = $this->destination->hash($path);
+				$present = $hash !== null;
+				if ($present && !in_array($hash, $expected, true)) throw new RuntimeException("Protected destination file $path. No files removed.");
+				$expected = [$hash];
+			}
+			$this->tasks[] = compact('key', 'path', 'present', 'expected') + ['remote' => true, 'thumbnail' => str_ends_with($path, '.webp')];
+		}
+	}
+
 	private function localTasks(): void
 	{
 		foreach ($this->outputs->records() as $key => $entry) {
@@ -138,7 +158,7 @@ final class Maintenance
 			if ($hash && !in_array($hash, [$entry['verified']['hash'] ?? null, $entry['staged']['hash'] ?? null], true)) {
 				throw new RuntimeException("Protected local file $relative. No files removed.");
 			}
-			$this->tasks[] = compact('key', 'kind', 'relative', 'path', 'hash') + ['remote' => false, 'thumbnail' => $kind === 'thumbnail'];
+			$this->tasks[] = compact('key', 'kind', 'relative', 'path', 'hash') + ['present' => $hash !== null, 'remote' => false, 'thumbnail' => $kind === 'thumbnail'];
 		}
 	}
 
@@ -146,18 +166,20 @@ final class Maintenance
 	{
 		foreach ($this->tasks as $task) {
 			$guard();
-			['key' => $key, 'path' => $path, 'hash' => $hash] = $task;
-			$progress($report['counts']['completed'], 'Checking · ' . ($path ?? $key));
+			['key' => $key, 'path' => $path, 'present' => $present] = $task;
+			$done = $report['counts']['completed'];
+			$progress($done, $present ? 'Removing ' . ($done + 1) . ' of ' . $report['counts']['affected'] . " · $path" : "Checking missing file · $path");
 			if ($task['remote']) {
-				if ($hash) $this->destination->remove($path, $hash);
-				elseif ($this->destination->hash($path) !== null) throw new RuntimeException('Destination changed. Preview again.');
-				$this->publication->record($this->id, 'media', $key, $hash ? 'remove' : 'absent', $hash);
+				$hash = $present ? $this->destination->remove($path, $task['expected']) : null;
+				if (!$present && $this->destination->exists($path)) throw new RuntimeException('Destination changed. Preview again.');
+				$this->publication->record($this->id, 'media', $key, $present ? 'remove' : 'absent', $hash);
 			} else {
+				$hash = $task['hash'];
 				$file = $this->tree->path($task['kind'], $task['relative']);
 				if (OutputTree::hash($file) !== $hash || ($hash && !@unlink($file))) throw new RuntimeException("Could not safely clear $key.");
 				$this->outputs->forget($this->id, $key, $hash !== null);
 			}
-			if ($hash) $report['counts']['completed']++;
+			if ($present) $report['counts']['completed']++;
 		}
 	}
 }

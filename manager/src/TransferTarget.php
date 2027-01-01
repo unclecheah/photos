@@ -8,6 +8,7 @@ use RuntimeException;
 abstract class TransferTarget
 {
 	abstract public function check(): void;
+	abstract public function exists(string $path): bool;
 	abstract public function hash(string $path): ?string;
 	abstract protected function send(string $source, string $temp): void;
 	abstract protected function rename(string $temp, string $path): void;
@@ -47,10 +48,15 @@ abstract class TransferTarget
 		if ($this->hash($path) !== $digest) throw new RuntimeException("Final verification failed for $path.");
 	}
 
-	final public function remove(string $path, string $expected): void
+	// An interrupted replacement can leave either the verified or staged version.
+	final public function remove(string $path, string|array $expected): string
 	{
-		if ($this->hash($path) !== $expected) throw new RuntimeException("Destination changed before removal: $path");
+		$actual = $this->hash($path);
+		if ($actual === null || !in_array($actual, (array)$expected, true)) {
+			throw new RuntimeException("Destination changed before removal: $path. Stopped without deleting this file.");
+		}
 		$this->delete($path);
-		if ($this->hash($path) !== null) throw new RuntimeException("Could not verify removal of $path.");
+		if ($this->exists($path)) throw new RuntimeException("Could not verify removal of $path.");
+		return $actual;
 	}
 }

@@ -63,6 +63,19 @@ def start_ftp(home):
 	thread.start()
 	return server, thread, dict(protocol='ftps', port=server.socket.getsockname()[1], caFile=str(cert), tlsName='localhost')
 
+async def php(profile, root, script):
+	config = dict(host='127.0.0.1', user='tester', passwordEnv='TEST_PASSWORD', home='/', **profile)
+	proc = await asyncio.create_subprocess_exec('php', '-r', script, str(root / 'source'), cwd=Path(__file__).resolve().parents[2],
+		env={**os.environ, 'TEST_PASSWORD': password, 'TEST_CONNECTION': json.dumps(config)})
+	try:
+		await asyncio.wait_for(proc.wait(), 70)
+	except asyncio.TimeoutError:
+		proc.kill()
+		await proc.wait()
+		raise
+	if proc.returncode:
+		raise RuntimeError(profile['protocol'] + ' failed')
+
 async def exercise(profile, root):
 	script = r'''
 	require "manager/src/bootstrap.php";
@@ -81,12 +94,15 @@ async def exercise(profile, root):
 		foreach (['photos', 'thumbnails'] as $part) {
 			for ($i = 1; $i <= 20; $i++) {
 				$ext = $part === 'photos' ? '.jpg' : '.jpg.webp';
-				$name = $connection->map("photos.unclecheah.com/data/$part/旅行/File #$i$ext");
+				$key = "photos.unclecheah.com/data/$part/旅行/File #$i$ext";
+				$name = $connection->map($key);
 				$bytes = str_repeat(chr($i), ($part === 'photos' ? 300000 : 4000) + $i);
 				file_put_contents($argv[1], $bytes);
-				$remote->put($argv[1], $name, hash('sha256', $bytes), null);
+				$published[$key] = hash('sha256', $bytes);
+				$remote->put($argv[1], $name, $published[$key], null);
 			}
 		}
+		file_put_contents(dirname($argv[1]) . '/published.json', json_encode($published));
 	}
 	$path = $connection->map("photos.unclecheah.com/data/photos/旅行/Tester #1.jpg");
 	foreach (["one", "two"] as $value) {
@@ -97,18 +113,40 @@ async def exercise(profile, root):
 	}
 	$remote->remove($path, $hash);
 	'''
-	config = dict(host='127.0.0.1', user='tester', passwordEnv='TEST_PASSWORD', home='/', **profile)
-	proc = await asyncio.create_subprocess_exec('php', '-r', script, str(root / 'source'), cwd=Path(__file__).resolve().parents[2],
-		env={**os.environ, 'TEST_PASSWORD': password, 'TEST_CONNECTION': json.dumps(config)})
-	try:
-		await asyncio.wait_for(proc.wait(), 70)
-	except asyncio.TimeoutError:
-		proc.kill()
-		await proc.wait()
-		raise
-	if proc.returncode:
-		raise RuntimeError(profile['protocol'] + ' failed')
+	await php(profile, root, script)
 	print(profile['protocol'], 'verified upload, replacement, readback and removal')
+
+async def cleanup(profile, root, commands):
+	for name in ['originals', 'photos', 'thumbnails']:
+		(root / 'sample' / name).mkdir(parents=True)
+	setup = r'''
+	require "manager/src/bootstrap.php";
+	$root = dirname($argv[1]);
+	$config = json_decode(getenv("TEST_CONNECTION"), true) + ['allowPublish' => true];
+	$settings = new Manager\Settings("$root/settings.json", "$root/sample", new Manager\Connection($config, $root));
+	$history = new Manager\History($root);
+	$app = new Manager\Manager($settings, $history);
+	'''
+	commands.clear()
+	await php(profile, root, setup + r'''
+	[, $collection] = Manager\Roots::verify($settings->load());
+	$ledger = $history->publication($settings->connection()->summary()['id'] . ':collection:' . $collection);
+	foreach (json_decode(file_get_contents("$root/published.json"), true) as $key => $digest) {
+		$ledger->stage('media', $key, $digest);
+		$ledger->record(0, 'media', $key, 'upload', $digest);
+	}
+	$id = $app->start('plan-clear-remote');
+	if ($app->report($id)['counts']['affected'] !== 40) throw new Exception('Incorrect remote preview');
+	''')
+	if not commands['LIST'] or commands['RETR'] or commands['DELE']:
+		raise RuntimeError(f'Expected listing-only preview: {commands}')
+	await php(profile, root, setup + r'''
+	$id = $app->start('clear-remote', false, null, [], true, $app->status()['jobs'][0]['id']);
+	if ($app->report($id)['counts']['completed'] !== 40) throw new Exception('Incomplete cleanup');
+	''')
+	if commands['RETR'] != 40 or commands['DELE'] != 40 or list((root / 'home').rglob('File #*')):
+		raise RuntimeError(f'Unexpected remote cleanup: {commands}')
+	print('FTPS cleanup verified 0 preview downloads and 40 reads for 40 removals')
 
 async def main():
 	logging.disable(logging.INFO)
@@ -124,6 +162,7 @@ async def main():
 			if counts['USER'] != 2 or counts['CWD'] >= 40 or counts['STOR'] != 40 or counts['RETR'] != 80:
 				raise RuntimeError(f'Unexpected FTPS session, directory or verification counts: {counts}')
 			print(f"FTPS used {counts['USER']} logins and {counts['CWD']} folder changes for {counts['STOR']} uploads")
+			await cleanup(profile, root, server.handler.commands)
 		finally:
 			server.close_all()
 			thread.join(2)

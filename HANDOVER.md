@@ -40,6 +40,8 @@ The Manager now checks active job progress through a lightweight endpoint. The d
 
 FTPS now reuses the upload session within a job and avoids repeated folder traversal. The 40-file loopback test checks session reuse and both verification reads. A short pause before the first data block on Windows prevents a small-file TLS shutdown stall seen with the local test server. Keep the client TLS settings and all verification checks intact. The speed change was tested locally only. Actual hosted performance remains unmeasured.
 
+Clear remote media now previews file presence and verifies contents immediately before each deletion. A mismatch stops cleanup and preserves the file. Successful removals are recorded individually. Reset collection still verifies contents up front. The local FTPS test confirmed zero preview downloads and 40 verification reads for 40 removals. No hosted cleanup was run as part of this change.
+
 ## Stage 8 deployment record
 
 - The owner chose FTPS to the test host and authorised the certificate name in [connection and review site](ARCHITECTURE.md#connection-and-review-site). The first account was denied. A different login worked. Credentials were supplied for the session only. Recommend rotating the passwords shared in chat. No private profile was saved. Manager defaults to Local rehearsal.

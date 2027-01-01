@@ -37,6 +37,11 @@ final class LocalTarget extends TransferTarget
 		foreach ([Destinations::PUBLIC_ROOT, Destinations::PRIVATE_ROOT] as $root) $this->resolve("$root/check");
 	}
 
+	public function exists(string $path): bool
+	{
+		return is_file($this->resolve($path));
+	}
+
 	public function hash(string $path): ?string
 	{
 		return OutputTree::hash($this->resolve($path));

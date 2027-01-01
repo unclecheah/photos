@@ -154,12 +154,18 @@ final class CurlTarget extends TransferTarget
 		return true;
 	}
 
+	public function exists(string $path): bool
+	{
+		if (!$this->directory($path, false)) return false;
+		$kind = $this->listing(dirname($path))[basename($path)] ?? null;
+		if (!$kind) return false;
+		if ($kind !== '-') throw new RuntimeException("Not a regular remote file: $path");
+		return true;
+	}
+
 	public function hash(string $path): ?string
 	{
-		if (!$this->directory($path, false)) return null;
-		$kind = $this->listing(dirname($path))[basename($path)] ?? null;
-		if (!$kind) return null;
-		if ($kind !== '-') throw new RuntimeException("Not a regular remote file: $path");
+		if (!$this->exists($path)) return null;
 		$hash = hash_init('sha256');
 		$this->request($path, [CURLOPT_WRITEFUNCTION => static function ($curl, $bytes) use ($hash) {
 			hash_update($hash, $bytes);

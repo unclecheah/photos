@@ -49,6 +49,7 @@ export function maintenanceReport(job, report, canApply) {
 		<p><strong>${number(total)} ${unit} affected${breakdown}</strong>${report.preview ? '' : ' · ' + number(report.counts.completed) + ' completed'}
 			${report.originals !== undefined ? ' · ' + number(report.originals) + ' originals kept' : ''}
 			${report.missing ? ' · ' + number(report.missing) + ' missing file records to retire' : ''}</p>
+		${report.message && total ? '<p>' + escape(report.message) + '</p>' : ''}
 		${report.rows.length ? '<details><summary>View affected files</summary>' + report.rows.map(name => '<small>' + escape(name) + '</small>').join('') + '</details>' : ''}` : ''}
 		${report?.preview && canApply && !ready && job.state === 'complete' ? '<p>This preview has expired. Preview again to continue.</p>' : ''}
 		${ready && !total && !report.missing && !['clear-history','rebuild-all'].includes(key) ? '<p>No managed files were found for this collection and destination. Check the selected folders and profile.</p>' : ''}
@@ -61,5 +62,6 @@ export function confirmMaintenance(key, report) {
 	return window.confirm(actions[key][0] + '?\n\n' + report.destination + '\n' + report.counts.affected +
 		(key === 'clear-history' ? ' reports' : ' files') +
 		(key === 'reset-collection' ? ' (' + report.counts.local + ' local, ' + report.counts.destination + ' at destination)' : '') +
-		'\n' + actions[key][1] + '\n\nThis action cannot be undone.');
+		'\n' + actions[key][1] + (report.message && report.counts.affected ? '\n\n' + report.message : '') +
+		'\n\nThis action cannot be undone.');
 }

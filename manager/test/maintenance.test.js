@@ -76,7 +76,69 @@ test('reset preflight protects modified files and rejects changed source invento
 	assert.match(scan('plan-reset-collection').error, /Protected local/);
 	assert.ok(existsSync(remote));
 	writeFileSync(remote, 'external');
-	assert.match(scan('plan-clear-remote').error, /Protected destination/);
+	assert.match(scan('plan-reset-collection').error, /Protected destination/);
+});
+
+test('remote preview checks presence and removal stops at the first modified file, keeping its ownership', t => {
+	const { scan, remote, apply, local, site } = setup(t);
+	const thumb = join(site, 'data/thumbnails/photo.jpg.webp');
+	const originalBytes = readFileSync(remote);
+	writeFileSync(remote, 'outside edit');
+	const plan = scan('plan-clear-remote');
+	assert.equal(plan.state, 'complete', plan.error);
+	assert.equal(plan.counts.affected, 2);
+	assert.match(plan.message, /verified just before deletion/);
+	assert.ok(existsSync(thumb));
+	const result = apply('clear-remote', plan.id);
+	assert.equal(result.state, 'failed');
+	assert.match(result.error, /Destination changed before removal/);
+	assert.equal(result.counts.completed, 1);
+	assert.equal(readFileSync(remote, 'utf8'), 'outside edit');
+	assert.ok(!existsSync(thumb) && existsSync(local));
+	writeFileSync(remote, originalBytes);
+	const retry = scan('plan-clear-remote');
+	assert.equal(retry.counts.affected, 1);
+	assert.equal(apply('clear-remote', retry.id, true).counts.completed, 1);
+});
+
+test('remote cleanup rejects a changed file list before deletion and protects edits made after preview', t => {
+	const { scan, remote, site, apply } = setup(t);
+	const thumb = join(site, 'data/thumbnails/photo.jpg.webp');
+	const preview = scan('plan-clear-remote');
+	renameSync(remote, remote + '.saved');
+	assert.match(apply('clear-remote', preview.id).error, /new preview/);
+	assert.ok(existsSync(thumb));
+	const missing = scan('plan-clear-remote');
+	assert.equal(missing.missing, 1);
+	renameSync(remote + '.saved', remote);
+	assert.match(apply('clear-remote', missing.id).error, /new preview/);
+	const next = scan('plan-clear-remote');
+	writeFileSync(thumb, 'new thumbnail');
+	const stopped = apply('clear-remote', next.id);
+	assert.equal(stopped.state, 'failed');
+	assert.equal(stopped.counts.completed, 0);
+	assert.equal(readFileSync(thumb, 'utf8'), 'new thumbnail');
+	assert.ok(existsSync(remote));
+});
+
+test('remote cleanup binds recorded versions to the preview and accepts a staged replacement on retry', t => {
+	const { scan, remote, apply, run, site } = setup(t);
+	const plan = scan('plan-clear-remote');
+	const result = run(String.raw`
+		$config = $settings->load();
+		[, $collection] = Manager\Roots::verify($config);
+		$ledger = $history->publication($config['target']['id'] . ':collection:' . $collection);
+		$ledger->stage('media', 'photos.unclecheah.com/data/photos/photo.jpg', hash('sha256', 'staged'));
+		echo 'true';`);
+	assert.equal(result, true);
+	assert.match(apply('clear-remote', plan.id).error, /new preview/);
+	assert.ok(existsSync(join(site, 'data/thumbnails/photo.jpg.webp')));
+	writeFileSync(remote, 'staged');
+	const retry = scan('plan-clear-remote');
+	const job = apply('clear-remote', retry.id);
+	assert.equal(job.state, 'complete', job.error);
+	assert.equal(job.counts.completed, 2);
+	assert.ok(!existsSync(remote));
 });
 
 test('clear history retains ownership and baseline, and explicit cleanup works with an empty source', t => {

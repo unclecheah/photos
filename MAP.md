@@ -117,12 +117,12 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 | [Profiles.js](manager/viewer/src/Profiles.js) and [Profiles.php](manager/src/Profiles.php) | Local, Test, Production and custom profiles, private settings, editable folders and [website root warnings](ARCHITECTURE.md#connection-and-review-site) |
 | [Credentials.php](manager/src/Credentials.php) | Windows account password protection, scoped to the transfer identity |
 | [Maintenance.js](manager/viewer/src/Maintenance.js) and [Maintenance.php](manager/src/Maintenance.php) | [Preview and confirmation](ARCHITECTURE.md#collection-maintenance), guarded local and remote cleanup, reset, rebuild and history clearing |
-| [Maintenance tests](manager/test/maintenance.test.js) | Disposable collections, profile changes, password handling, stale plans, ownership and reset |
+| [Maintenance tests](manager/test/maintenance.test.js) | Disposable collections, profile changes, password handling, stale plans, partial cleanup, staged ownership and reset |
 | [Transfers.js](manager/viewer/src/Transfers.js) | Destination, media actions, website section selection and transfer reports |
 | [Delivery.php](manager/src/Delivery.php), [Destinations.php](manager/src/Destinations.php) and [Website.php](manager/src/Website.php) | Operation checks, allowed paths, Viewer build and website preparation |
 | [Connection.php](manager/src/Connection.php), [TransferTarget.php](manager/src/TransferTarget.php), [LocalTarget.php](manager/src/LocalTarget.php) and [CurlTarget.php](manager/src/CurlTarget.php) | Configurable mappings, local rehearsal, verified replacements, FTPS and SFTP |
 | [Publisher.php](manager/src/Publisher.php) and [Publication.php](manager/src/Publication.php) | Transfer planning, ownership, ordering, retries, cleanup and separate SQLite publication records |
-| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfer, recovery, selection, root confirmation, homepage protection, deletion, FTPS session reuse and protocol checks |
+| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfer, recovery, selection, root confirmation, homepage protection, deletion, FTPS session reuse, cleanup download counts and protocol checks |
 | [Scanner tests](manager/test/manager.test.js), [generation tests](manager/test/generation.test.js) and [fixture.js](manager/test/fixture.js) | PHP integration checks with temporary folders and databases. Generation tests use the tools in private storage or on PATH. |
 
 The verified-file preview endpoint reuses the byte-range streamer in [LocalMedia.php](dev/LocalMedia.php). The Manager frontend build, storage, settings and all Manager services stay local.
