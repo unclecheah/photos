@@ -10,7 +10,8 @@ final class Publisher
 	public function __construct(
 		private Connection $connection,
 		private TransferTarget $target,
-		private Publication $ledger
+		private Publication $ledger,
+		private ?\Closure $wait = null
 	) {}
 
 	public function run(int $id, array &$report, array $entries, array $scopes, bool $write,
@@ -24,20 +25,21 @@ final class Publisher
 		$jobs = [];
 		foreach (array_keys($entries) as $path) {
 			if (!in_array($entries[$path]['scope'], $scopes, true)) throw new RuntimeException('Unexpected transfer scope.');
+			Destinations::check($entries[$path]['scope'], $path);
 		}
 		$stale = array_keys(array_diff_key($owned, $entries));
 		usort($stale, static fn($a, $b) => (int)str_contains($b, '/data/thumbnails/') <=> (int)str_contains($a, '/data/thumbnails/'));
 		// Complete preflight before the first write. Never adopt an unrelated file, even with identical bytes.
 		$paths = [...array_keys($entries), ...$stale];
 		$total = count($paths);
-		foreach ($paths as $index => $path) {
+		$destinations = array_map($this->connection->map(...), $paths);
+		$checking = static fn($index, $path) => $progress($index, 'Checking ' . ($index + 1) . " of $total · $path");
+		foreach ($this->target->compare($destinations, $checking) as $index => $current) {
+			$path = $paths[$index];
 			$entry = $entries[$path] ?? null;
 			$record = $owned[$path] ?? null;
 			$scope = $entry['scope'] ?? $record['scope'];
-			Destinations::check($scope, $path);
-			$destination = $this->connection->map($path);
-			$progress($index, 'Checking ' . ($index + 1) . " of $total · $destination");
-			$current = $this->target->hash($destination);
+			$destination = $destinations[$index];
 			$expected = $entry['hash'] ?? null;
 			if ($current && (!$record || !in_array($current, [$record['verified'], $record['staged']], true))) {
 				$action = 'protected';
@@ -55,49 +57,43 @@ final class Publisher
 			$report['transfers'][] = compact('destination', 'scope', 'action');
 			$jobs[] = compact('entry', 'scope', 'path', 'current', 'expected', 'action', 'destination');
 		}
+		if ($scopes === ['media']) $report['message'] = $this->target->verificationSummary();
 		if (!$write || $counts['blocked']) return;
-		$uploads = $counts['toUpload'];
-		$removals = $counts['toRemove'];
-		$checked = false;
-		foreach ($jobs as $i => $job) {
-			['entry' => $entry, 'scope' => $scope, 'path' => $path, 'current' => $current,
-				'expected' => $expected, 'action' => $action, 'destination' => $destination] = $job;
-			if ($action === 'unchanged') continue;
-			$guard();
-			if (!$entry) {
-				if (!$checked) {
-					$progress($total, 'Rechecking collection before cleanup');
-					$beforeRemoval();
-					$n = 0;
-					foreach ($entries as $key => $file) {
-						$expectedPath = $this->connection->map($key);
-						$progress($total, 'Verifying ' . (++$n) . ' of ' . count($entries) . " before cleanup · $expectedPath");
-						if ($this->target->hash($expectedPath) !== $file['hash']) {
-							throw new RuntimeException('Published files changed. Cleanup suspended.');
-						}
-					}
-					$checked = true;
-				}
-				if ($action === 'remove') {
-					$progress($total, 'Removing ' . ($counts['withdrawn'] + 1) . " of $removals · $destination");
-					$guard();
-					$this->target->remove($destination, $current);
-					$counts['withdrawn']++;
-					$counts['toRemove']--;
-				}
-			} elseif ($action !== 'recover') {
-				$progress($total, 'Uploading ' . ($counts['uploaded'] + 1) . " of $uploads · $total checked · " . $counts['matched'] . " matched · $destination");
-				clearstatcache(true);
-				if (realpath($entry['source']) !== $entry['source'] || is_link($entry['source']) || OutputTree::hash($entry['source']) !== $expected) {
-					throw new RuntimeException("Source changed. Retry $destination.");
-				}
-				$this->ledger->stage($scope, $path, $expected);
-				$this->target->put($entry['source'], $destination, $expected, $current);
-				$counts['uploaded']++;
-				$counts['toUpload']--;
+		$media = $scopes === ['media'];
+		if ($media) $counts += ['failed' => 0, 'held' => 0, 'recovered' => 0];
+		$queue = new UploadQueue($this->target, $this->ledger, $this->wait);
+		try {
+			$queue->run($id, $report, array_slice($jobs, 0, count($entries)), $progress, $guard);
+		} finally {
+			if ($media) $report['message'] = $this->target->verificationSummary();
+		}
+		if (!empty($counts['failed'])) {
+			throw new RuntimeException("{$counts['failed']} failed after retries · {$counts['held']} thumbnails held. Remote cleanup skipped. Run Upload again to resume.");
+		}
+		if (!$stale) return;
+		$guard();
+		$progress($total, 'Rechecking collection before cleanup');
+		$beforeRemoval();
+		$verify = static fn($index, $name) => $progress($total, 'Verifying ' . ($index + 1) . ' of ' . count($entries) . " before cleanup · $name");
+		foreach ($this->target->compare(array_slice($destinations, 0, count($entries)), $verify) as $index => $digest) {
+			if ($digest !== $entries[$paths[$index]]['hash']) {
+				throw new RuntimeException('Published files changed. Cleanup suspended.');
 			}
-			$this->ledger->record($id, $scope, $path, $action, $expected ?? $current);
+		}
+		$removals = $counts['toRemove'];
+		foreach (array_slice($jobs, count($entries), null, true) as $i => $job) {
+			['scope' => $scope, 'path' => $path, 'current' => $current, 'action' => $action, 'destination' => $destination] = $job;
+			$guard();
+			if ($action === 'remove') {
+				$progress($total, 'Removing ' . ($counts['withdrawn'] + 1) . " of $removals · $destination");
+				$guard();
+				$this->target->remove($destination, $current);
+				$counts['withdrawn']++;
+				$counts['toRemove']--;
+			}
+			$this->ledger->record($id, $scope, $path, $action, $current);
 			$report['transfers'][$i]['done'] = true;
 		}
+		if ($scopes === ['media']) $report['message'] = $this->target->verificationSummary();
 	}
 }

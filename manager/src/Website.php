@@ -7,13 +7,13 @@ use RuntimeException;
 
 final class Website
 {
-	private ?string $temporary = null;
+	private array $temporary = [];
 
 	public function __construct(private string $project, private array $destination = []) {}
 
 	public function __destruct()
 	{
-		if ($this->temporary) @unlink($this->temporary);
+		foreach ($this->temporary as $file) @unlink($file);
 	}
 
 	// Custom layouts need an entry point that resolves private PHP from the actual account root.
@@ -31,7 +31,7 @@ final class Website
 		$content = substr($content, 0, $start) . "\$private = dirname(__DIR__, $depth) . '/$private';\n" . substr($content, $end);
 		$file = tempnam(sys_get_temp_dir(), 'pm-api-');
 		if (!$file) throw new RuntimeException('Cannot prepare the Viewer API.');
-		$this->temporary = $file;
+		$this->temporary[] = $file;
 		if (file_put_contents($file, $content) !== strlen($content)) throw new RuntimeException('Cannot prepare the Viewer API.');
 		$this->command([PHP_BINARY, '-l', $file], 'Generated Viewer API failed syntax checks.');
 		$entry['source'] = realpath($file);
@@ -60,15 +60,21 @@ final class Website
 		return ['scope' => $scope, 'source' => $path, 'hash' => OutputTree::hash($path)];
 	}
 
-	public function prepare(array $sections): array
+	public function prepare(array $sections, ?ChecksumKey $key = null): array
 	{
 		if (!$sections || array_diff($sections, Destinations::SCOPES)) throw new RuntimeException('Select valid website sections.');
 		$public = Destinations::PUBLIC_ROOT;
 		$entries = [];
 		if (in_array('backend', $sections, true)) {
 			foreach (Destinations::BACKEND as $path) {
+				if ($path === 'photos/ChecksumKey.php') {
+					if (!$key) throw new RuntimeException('Missing checksum key storage.');
+					$source = $key->prepare();
+					$entries[$path] = ['scope' => 'backend', 'source' => $source, 'hash' => OutputTree::hash($source)];
+					continue;
+				}
 				$entry = $this->entry('backend', $path, $path);
-				$entries[$path] = str_ends_with($path, '/api/list.php') ? $this->api($entry) : $entry;
+				$entries[$path] = str_starts_with($path, "$public/api/") ? $this->api($entry) : $entry;
 			}
 		}
 		foreach (['branding' => 'images/uc-marble-sm.png', 'config' => 'config/viewer.json'] as $key => $name) {

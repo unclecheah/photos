@@ -13,7 +13,8 @@ final class Destinations
 	public const SCOPES = ['frontend', 'backend', 'config', 'branding'];
 	public const BACKEND = [
 		'photos/MediaRoots.php', 'photos/DirectoryReader.php', 'photos/GalleryApi.php',
-		'photos.unclecheah.com/api/list.php',
+		'photos/ChecksumApi.php', 'photos/ChecksumKey.php',
+		'photos.unclecheah.com/api/list.php', 'photos.unclecheah.com/api/checksums.php',
 	];
 
 	public static function check(string $scope, string $path): void
@@ -49,6 +50,7 @@ final class Destinations
 					throw new RuntimeException("Verify or generate $name before uploading.");
 				}
 				$entries[$target] = ['scope' => 'media', 'source' => $path, 'hash' => $hash];
+				if ($type === 'thumbnail') $entries[$target]['requires'] = self::PUBLIC_ROOT . '/data/photos/' . $item['media'];
 			}
 		}
 		return $entries;

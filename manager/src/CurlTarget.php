@@ -17,8 +17,10 @@ final class CurlTarget extends TransferTarget
 	private array $folders = [];
 	private array $roots;
 	private array $paths;
+	private int $serverReads = 0;
+	private int $downloads = 0;
 
-	public function __construct(array $config)
+	public function __construct(array $config, private ?ChecksumClient $checksums = null)
 	{
 		$this->ssh = $config['protocol'] === 'sftp';
 		$this->paths = Connection::paths($config);
@@ -79,6 +81,13 @@ final class CurlTarget extends TransferTarget
 		return getenv($key);
 	}
 
+	public function reconnect(): void
+	{
+		$this->handle = curl_init();
+		$this->uploader = null;
+		$this->folders = [];
+	}
+
 	private function request(string $relative, array $options = [], ?\CurlHandle $handle = null): string
 	{
 		$url = $this->base . implode('/', array_map('rawurlencode', explode('/', $this->home . '/' . $relative)));
@@ -90,7 +99,22 @@ final class CurlTarget extends TransferTarget
 		$result = curl_exec($handle);
 		if ($result === false) {
 			$code = curl_errno($handle);
-			throw new RuntimeException('Transfer failed (' . $code . '). ' . curl_strerror($code) . ' Check the connection and mapping.');
+			$status = curl_getinfo($handle, CURLINFO_RESPONSE_CODE);
+			$operation = isset($options[CURLOPT_UPLOAD]) ? 'Upload' : (isset($options[CURLOPT_WRITEFUNCTION]) ? 'Readback' :
+				(isset($options[CURLOPT_QUOTE]) ? 'Command' : 'Listing'));
+			// Keep server text, connection options and credentials out of saved reports.
+			$message = "$operation failed ($code). " . curl_strerror($code);
+			if ($status) $message .= " · Server reply $status";
+			if (isset($options[CURLOPT_UPLOAD])) {
+				$message .= ' · Sent ' . curl_getinfo($handle, CURLINFO_SIZE_UPLOAD_T) . ' of ' . $options[CURLOPT_INFILESIZE] . ' bytes';
+			} elseif (isset($options[CURLOPT_WRITEFUNCTION])) {
+				$message .= ' · Received ' . curl_getinfo($handle, CURLINFO_SIZE_DOWNLOAD_T) . ' bytes';
+			}
+			// Disconnects, incomplete data, timeouts and temporary FTP data-channel errors.
+			if (in_array($code, [6, 7, 18, 28, 30, 52, 55, 56], true) || in_array($status, [421, 425, 426, 450, 451], true)) {
+				throw new TransferFailure($message, $code);
+			}
+			throw new RuntimeException($message);
 		}
 		return (string)$result;
 	}
@@ -103,11 +127,11 @@ final class CurlTarget extends TransferTarget
 		foreach (explode("\n", $text) as $line) {
 			$line = rtrim($line, "\r");
 			if ($line === '' || preg_match('/^total \d+$/D', $line)) continue;
-			if (!preg_match('/^([dl-])\S*\s+(?:\d+\s+)?\S+\s+\S+\s+\d+\s+\S+\s+\d+\s+(?:\d+:\d+|\d{4})\s(.*)$/D', $line, $match)) {
+			if (!preg_match('/^([dl-])\S*\s+(?:\d+\s+)?\S+\s+\S+\s+(\d+)\s+\S+\s+\d+\s+(?:\d+:\d+|\d{4})\s(.*)$/D', $line, $match)) {
 				throw new RuntimeException('The transfer server returned an unsupported directory listing.');
 			}
-			$name = $match[1] === 'l' ? explode(' -> ', $match[2], 2)[0] : $match[2];
-			$files[$name] = $match[1];
+			$name = $match[1] === 'l' ? explode(' -> ', $match[3], 2)[0] : $match[3];
+			$files[$name] = ['type' => $match[1], 'size' => (int)$match[2]];
 		}
 		return $this->folders[$dir] = $files;
 	}
@@ -116,7 +140,7 @@ final class CurlTarget extends TransferTarget
 	{
 		foreach ($this->roots as $i => $name) {
 			if ($i === 1 && !isset($this->listing('')[$name])) continue;
-			if (($this->listing('')[$name] ?? '') !== 'd') throw new RuntimeException("Expected an existing directory named $name in the configured account home.");
+			if (($this->listing('')[$name]['type'] ?? '') !== 'd') throw new RuntimeException("Expected an existing directory named $name in the configured account home.");
 			$this->listing($name);
 			$this->directory($this->paths[$i] . '/check', false);
 		}
@@ -142,11 +166,11 @@ final class CurlTarget extends TransferTarget
 		$at = '';
 		foreach (explode('/', dirname($path)) as $part) {
 			$dir = $at === '' ? $part : "$at/$part";
-			$type = $this->listing($at)[$part] ?? null;
+			$type = $this->listing($at)[$part]['type'] ?? null;
 			if (!$type && !$create) return false;
 			if (!$type && ($at !== '' || $part === $this->roots[1])) {
 				$this->command([($this->ssh ? 'mkdir ' : 'MKD ') . $this->argument($dir)], $at);
-				$type = $this->listing($at)[$part] ?? null;
+				$type = $this->listing($at)[$part]['type'] ?? null;
 			}
 			if ($type !== 'd') throw new RuntimeException("Missing or unsafe directory $dir.");
 			$at = $dir;
@@ -154,18 +178,86 @@ final class CurlTarget extends TransferTarget
 		return true;
 	}
 
-	public function exists(string $path): bool
+	protected function size(string $path): ?int
 	{
-		if (!$this->directory($path, false)) return false;
-		$kind = $this->listing(dirname($path))[basename($path)] ?? null;
-		if (!$kind) return false;
-		if ($kind !== '-') throw new RuntimeException("Not a regular remote file: $path");
-		return true;
+		if (!$this->directory($path, false)) return null;
+		$file = $this->listing(dirname($path))[basename($path)] ?? null;
+		if (!$file) return null;
+		if ($file['type'] !== '-') throw new RuntimeException("Not a regular remote file: $path");
+		return $file['size'];
+	}
+
+	public function serverChecksums(): bool
+	{
+		return $this->checksums?->available() ?? false;
+	}
+
+	public function verificationSummary(): string
+	{
+		if (!$this->serverReads && !$this->downloads) return '';
+		return "SHA-256 checks · $this->serverReads on server · $this->downloads by download";
+	}
+
+	private function relative(string $path): ?string
+	{
+		$prefix = $this->paths[0] . '/data/';
+		return str_starts_with($path, $prefix) ? substr($path, strlen($prefix)) : null;
+	}
+
+	// Batch independent comparisons only. Never reuse results for a subsequent write or removal.
+	public function compare(array $paths, callable $progress): iterable
+	{
+		if (!$paths || $this->relative(reset($paths)) === null || !$this->serverChecksums()) {
+			yield from parent::compare($paths, $progress);
+			return;
+		}
+		foreach (array_chunk($paths, 24, true) as $chunk) {
+			if (!$this->serverChecksums()) {
+				yield from parent::compare($chunk, $progress);
+				continue;
+			}
+			$pending = [];
+			$bytes = 0;
+			foreach ($chunk as $index => $path) {
+				$progress($index, $path);
+				$size = $this->size($path);
+				if ($pending && $bytes + $size > 67108864) {
+					yield from $this->batch($pending);
+					$pending = [];
+					$bytes = 0;
+				}
+				$pending[$index] = $size === null ? null : $path;
+				$bytes += $size;
+			}
+			if ($pending) yield from $this->batch($pending);
+		}
+	}
+
+	private function batch(array $paths): iterable
+	{
+		$relative = array_map($this->relative(...), array_values(array_filter($paths)));
+		$results = !$relative || in_array(null, $relative, true) ? null : $this->checksums->fetch($relative);
+		if ($results !== null) $this->serverReads += count($results);
+		$i = 0;
+		foreach ($paths as $index => $path) {
+			yield $index => $path === null ? null : ($results[$i++] ?? $this->download($path));
+		}
 	}
 
 	public function hash(string $path): ?string
 	{
 		if (!$this->exists($path)) return null;
+		$relative = $this->relative($path);
+		if ($relative !== null && ($result = $this->checksums?->fetch([$relative])) !== null) {
+			$this->serverReads++;
+			return $result[0];
+		}
+		return $this->download($path);
+	}
+
+	private function download(string $path): string
+	{
+		$this->downloads++;
 		$hash = hash_init('sha256');
 		$this->request($path, [CURLOPT_WRITEFUNCTION => static function ($curl, $bytes) use ($hash) {
 			hash_update($hash, $bytes);

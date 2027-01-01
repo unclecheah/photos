@@ -1,6 +1,6 @@
 # Project map
 
-**Status** — Stages 8 and 8A, awaiting review. [Deployment Settings](http://localhost:5174/#profiles) · [Maintenance](http://localhost:5174/#maintenance). Stages 1–7 are approved. [Test gallery](https://test.unclecheah.com/photos-review/) · [Deploy Website](http://localhost:5174/#deploy). Production remains untouched.
+**Status** — Stages 8 and 8A, awaiting review. [Deployment Settings](http://localhost:5174/#profiles) · [Maintenance](http://localhost:5174/#maintenance). Stages 1–7 are approved. [Test gallery](https://test.unclecheah.com/photos-review/) · [Deploy Website](http://localhost:5174/#deploy). The owner has started production publication. Further hosted changes require separate approval.
 
 ## Local review
 
@@ -69,6 +69,7 @@ Run `npm --prefix viewer ci` from the project root on first setup. Node.js, npm 
 | Path | Responsibility |
 | --- | --- |
 | [list.php](photos.unclecheah.com/api/list.php) | Public hosted entry point using the subdomain’s data directories |
+| [checksums.php](photos.unclecheah.com/api/checksums.php) and [ChecksumApi.php](photos/ChecksumApi.php) | Authenticated HTTPS endpoint and private read-only media verification |
 | [GalleryApi.php](photos/GalleryApi.php) | Shared read-only JSON response and error handling |
 | [MediaRoots.php](photos/MediaRoots.php) | Private root resolution, safe path components and recognised media types |
 | [DirectoryReader.php](photos/DirectoryReader.php) | Live thumbnail traversal, pairing, dimensions, revisions, natural sorting, covers and totals |
@@ -116,13 +117,17 @@ For Stage 2, the built-in generator supplied the additional portrait and panoram
 | [Images.php](manager/src/Images.php), [Videos.php](manager/src/Videos.php) and [VideoInfo.php](manager/src/VideoInfo.php) | Orientation, colour, privacy, video streams, frame extraction and validation |
 | [Profiles.js](manager/viewer/src/Profiles.js) and [Profiles.php](manager/src/Profiles.php) | Local, Test, Production and custom profiles, private settings, editable folders and [website root warnings](ARCHITECTURE.md#connection-and-review-site) |
 | [Credentials.php](manager/src/Credentials.php) | Windows account password protection, scoped to the transfer identity |
+| [ChecksumKey.php](manager/src/ChecksumKey.php) and [ChecksumClient.php](manager/src/ChecksumClient.php) | Private per-destination key preparation and signed [server-side verification](ARCHITECTURE.md#server-side-media-verification) |
+| [checksums.test.js](manager/test/checksums.test.js) and [checksum_server.py](manager/test/checksum_server.py) | Authentication and path tests, disposable HTTPS service used by the transfer tests |
 | [Maintenance.js](manager/viewer/src/Maintenance.js) and [Maintenance.php](manager/src/Maintenance.php) | [Preview and confirmation](ARCHITECTURE.md#collection-maintenance), guarded local and remote cleanup, reset, rebuild and history clearing |
 | [Maintenance tests](manager/test/maintenance.test.js) | Disposable collections, profile changes, password handling, stale plans, partial cleanup, staged ownership and reset |
 | [Transfers.js](manager/viewer/src/Transfers.js) | Destination, media actions, website section selection and transfer reports |
 | [Delivery.php](manager/src/Delivery.php), [Destinations.php](manager/src/Destinations.php) and [Website.php](manager/src/Website.php) | Operation checks, allowed paths, Viewer build and website preparation |
 | [Connection.php](manager/src/Connection.php), [TransferTarget.php](manager/src/TransferTarget.php), [LocalTarget.php](manager/src/LocalTarget.php) and [CurlTarget.php](manager/src/CurlTarget.php) | Configurable mappings, local rehearsal, verified replacements, FTPS and SFTP |
-| [Publisher.php](manager/src/Publisher.php) and [Publication.php](manager/src/Publication.php) | Transfer planning, ownership, ordering, retries, cleanup and separate SQLite publication records |
-| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfer, recovery, selection, root confirmation, homepage protection, deletion, FTPS session reuse, cleanup download counts and protocol checks |
+| [Publisher.php](manager/src/Publisher.php) and [Publication.php](manager/src/Publication.php) | Transfer planning, ownership, cleanup and separate SQLite publication records |
+| [UploadQueue.php](manager/src/UploadQueue.php) and [TransferFailure.php](manager/src/TransferFailure.php) | Ordered uploads, recoverable media failures, delayed retries, dependent thumbnails and per-file outcomes |
+| [Upload queue tests](manager/test/upload-queue.test.js) | Retry order and limits, reconnection, delayed thumbnails, interrupted renames, safe cleanup and manual resume |
+| [Deployment tests](manager/test/deployment.test.js) and [loopback.py](manager/test/loopback.py) | Disposable transfers, rename faults, recovery, selection, root confirmation, homepage protection, deletion, FTPS session reuse, upload and cleanup download counts and protocol checks |
 | [Scanner tests](manager/test/manager.test.js), [generation tests](manager/test/generation.test.js) and [fixture.js](manager/test/fixture.js) | PHP integration checks with temporary folders and databases. Generation tests use the tools in private storage or on PATH. |
 
 The verified-file preview endpoint reuses the byte-range streamer in [LocalMedia.php](dev/LocalMedia.php). The Manager frontend build, storage, settings and all Manager services stay local.

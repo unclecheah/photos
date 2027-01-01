@@ -113,6 +113,7 @@ final class Maintenance
 		$this->verifyPlan($report, $signature, [$collection, $files, $this->tasks]);
 		if (!$execute) return;
 		$this->remove($report, $guard, $progress);
+		if (isset($this->destination)) $report['message'] = $this->destination->verificationSummary();
 		$guard();
 		if ($action === 'reset-collection') $this->history->resetBaseline($collection);
 	}

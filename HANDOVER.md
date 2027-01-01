@@ -1,6 +1,6 @@
 # Photos project handover
 
-**Resume at Stage 8A review.** Stages 1–7 are approved. The [test gallery](https://test.unclecheah.com/photos-review/) is live with the Manager sample. Wait for owner feedback. No production publication has been authorised.
+**Resume at Stage 8A review.** Stages 1–7 are approved. The owner has started production publication. Check the active profile and job queue first. Further hosted changes require separate approval.
 
 ## Start here
 
@@ -32,13 +32,19 @@ All 34 Manager tests and 26 Viewer tests passed, along with PHP syntax checks an
 
 ## Stage 8A review notes
 
+The owner's Production deployment completed in job 56. Media uploads 58 and 59 stopped with cURL error 18. The next Upload can resume from the verified records. The local [media retry queue](ARCHITECTURE.md#media-upload-retries) now continues other files, holds dependent thumbnails and retries interrupted files up to five times. Check the History report for failed, held and recovered files. A disposable FTPS server reproduced error 18 with reply 426 and verified recovery. The live server's reply for the earlier failures was not recorded. No hosted changes were made during this update.
+
 The owner requested editable Test paths. The original review folders are now defaults. Top-level website deployment requires explicit folder confirmation. All 37 Manager tests passed after this update, including a disposable deployment blocked by an unrelated homepage. No change to the hosted review or production was authorised by this feature request.
 
 The owner subsequently selected a hosted FTPS profile. Check the active destination before any operation. Console troubleshooting does not authorise hosted changes. See [profiles](ARCHITECTURE.md#connection-and-review-site) and [maintenance](ARCHITECTURE.md#collection-maintenance). The Test preset retains the previously approved test folder mapping. Production transfer details still require provider verification. The earlier browser check inspected both presets without activating them, previewed history and checked Local rehearsal. No user reports were removed. Disposable tests covered all five actions, profile switching, Windows-protected credentials and both transfer protocols.
 
 The Manager now checks active job progress through a lightweight endpoint. The dashboard separates destination checks from pending uploads. The Vite launcher filters routine PHP loopback Accepted and Closing lines and preserves diagnostics. Wait for the queue to empty before editing Vite configuration or restarting the Manager because a restart stops the worker. All 43 Manager tests passed, including progress and log filtering checks.
 
-FTPS now reuses the upload session within a job and avoids repeated folder traversal. The 40-file loopback test checks session reuse and both verification reads. A short pause before the first data block on Windows prevents a small-file TLS shutdown stall seen with the local test server. Keep the client TLS settings and all verification checks intact. The speed change was tested locally only. Actual hosted performance remains unmeasured.
+FTPS reuses the upload session within a job and avoids repeated folder traversal. A short pause before the first data block on Windows prevents a small-file TLS shutdown stall seen with the local test server. The speed changes were tested locally only. Actual hosted performance remains unmeasured.
+
+The [server-side checksum update](ARCHITECTURE.md#server-side-media-verification) is implemented locally. Hosted deployment still needs owner approval. For an existing Viewer, deploy only **PHP backend** after reviewing the active profile and paths. Confirm server-side SHA-256 with **Check connection**. Preserve the generated private checksum key with the Manager database. No hosted files were changed during this update.
+
+The disposable FTPS and HTTPS test verified 40 new media files before and after rename without media downloads, then compared them in two batches. Without the endpoint the previous fallback used 40 downloads for 40 uploads. Replacements and website files retain full checks after rename.
 
 Clear remote media now previews file presence and verifies contents immediately before each deletion. A mismatch stops cleanup and preserves the file. Successful removals are recorded individually. Reset collection still verifies contents up front. The local FTPS test confirmed zero preview downloads and 40 verification reads for 40 removals. No hosted cleanup was run as part of this change.
 

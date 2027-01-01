@@ -66,6 +66,10 @@ header { margin-bottom: 26px; flex-wrap: wrap; }
 .transfer-report .table-wrap { max-height: 440px; }
 .transfer-report th { position: sticky; top: 0; }
 .transfer-report .warning { margin-inline: 18px; }
+.retry-filter { display: block; padding: 0 22px 14px; font-size: .85rem; }
+.retry-filter:has(input:checked) + .table-wrap tbody tr:not(.transfer-issue) { display: none; }
+.transfer-issue summary { margin-top: 4px; color: var(--blue); cursor: pointer; }
+.transfer-issue small { margin-top: 4px; }
 .job-actions, .rebuild, .output-summary > div { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
 .job-actions { margin-top: 18px; }
 .job-actions .btn-outline-secondary { padding: 10px 14px; font-size: .88rem; }

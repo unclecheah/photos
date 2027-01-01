@@ -132,6 +132,8 @@ Use the shared loading component for brief blocking actions. Long jobs show prog
 
 Show the current path when checking the destination. The check total includes media, thumbnails and obsolete managed paths. Once checking finishes, count uploads against the files that need writing and show the matched count separately. Before cleanup, label verification and removal independently. Update the notice without rebuilding the page on each poll.
 
+For Upload and Sync, show the retry number and filename during retries. When transfers fail, open the report with failed files first, followed by waiting thumbnails and files that recovered. Expand an attempt count to see the errors. Clear the filter to review every transfer. Keep automatic attempts together in one History report. Each manual run gets its own report.
+
 ## Acceptance checks for implementation
 
 - Check a deep path at 320px and below, a wide desktop and a change of orientation. The header stays usable and disappears behind the enlarged viewer.

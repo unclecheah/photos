@@ -27,16 +27,19 @@ final class Delivery
 			if ($this->settings->load() !== $this->config) throw new RuntimeException('Settings changed during deployment.');
 		};
 		if ($operation === 'check') {
-			$this->connection->open()->check();
+			$target = $this->connection->open();
+			$target->check();
 			$report['message'] = $this->config['target']['protocol'] === 'local'
 				? 'Local rehearsal target checked. No hosting connection was made.'
 				: 'Authenticated and checked the account mapping. No files changed.';
+			if ($target instanceof CurlTarget) $report['message'] .= $target->serverChecksums()
+				? ' Server-side SHA-256 is available.' : ' Verification will use downloads. Check the PHP backend deployment and HTTPS address.';
 			return;
 		}
 		if ($operation === 'build') $sections = ['frontend'];
 		$this->history->progress($this->id, 0, 'Preparing selected website files');
 		$website = new Website(dirname(__DIR__, 2), $this->config['target']);
-		$entries = $website->prepare($sections);
+		$entries = $website->prepare($sections, $this->connection->checksumKey());
 		if ($operation === 'build') {
 			foreach ($entries as $path => $entry) {
 				$report['transfers'][] = ['destination' => $this->connection->map($path), 'scope' => 'frontend', 'action' => 'built'];

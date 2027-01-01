@@ -37,9 +37,13 @@ final class LocalTarget extends TransferTarget
 		foreach ([Destinations::PUBLIC_ROOT, Destinations::PRIVATE_ROOT] as $root) $this->resolve("$root/check");
 	}
 
-	public function exists(string $path): bool
+	protected function size(string $path): ?int
 	{
-		return is_file($this->resolve($path));
+		$file = $this->resolve($path);
+		if (!is_file($file)) return null;
+		$bytes = @filesize($file);
+		if ($bytes === false) throw new RuntimeException("Cannot read size of $path.");
+		return $bytes;
 	}
 
 	public function hash(string $path): ?string

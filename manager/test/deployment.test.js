@@ -7,6 +7,64 @@ import { collection } from './fixture.js';
 
 const original = fileURLToPath(new URL('../../viewer/src/sample/tiles/kyoto.webp', import.meta.url));
 
+// Model server-side faults between the verified hidden upload and the final listing.
+function transfer(t) {
+	const { run } = collection(t);
+	return (fault, scope = 'media', replace = false) => run(String.raw`
+		$target = new class extends Manager\TransferTarget {
+			public array $files = [];
+			public array $reads = [];
+			public function check(): void {}
+			protected function size(string $path): ?int {
+				return isset($this->files[$path]) ? strlen($this->files[$path]) : null;
+			}
+			public function hash(string $path): ?string {
+				if (!$this->exists($path)) return null;
+				$this->reads[] = str_ends_with($path, '.part') ? 'temporary' : 'final';
+				return hash('sha256', $this->files[$path]);
+			}
+			protected function send(string $source, string $temp): void {
+				$this->files[$temp] = '${fault}' === 'corrupt' ? 'bad' : file_get_contents($source);
+			}
+			protected function rename(string $temp, string $path): void {
+				$fault = '${fault}';
+				if ($fault === 'refused') throw new RuntimeException('Rename refused');
+				if ($fault !== 'missing') $this->files[$path] = match ($fault) {
+					'short' => 'x', 'changed' => 'bad', default => $this->files[$temp]
+				};
+				if ($fault !== 'copied') unset($this->files[$temp]);
+			}
+			protected function delete(string $path): void { unset($this->files[$path]); }
+		};
+		$source = $argv[2] . '/new';
+		file_put_contents($source, 'new');
+		$path = 'folder/file';
+		if (${replace}) $target->files[$path] = 'old';
+		$error = null;
+		try {
+			$target->put($source, $path, hash('sha256', 'new'), ${replace} ? hash('sha256', 'old') : null, '${scope}');
+		} catch (RuntimeException $e) { $error = $e->getMessage(); }
+		echo json_encode(['error' => $error, 'reads' => $target->reads, 'published' => $target->files[$path] ?? null]);
+	`);
+}
+
+test('new media verifies the hidden upload once and requires a complete rename with matching size', t => {
+	const put = transfer(t);
+	assert.deepEqual(put('ok'), { error: null, reads: ['temporary'], published: 'new' });
+	const corrupt = put('corrupt');
+	assert.match(corrupt.error, /Transfer verification failed/);
+	assert.equal(corrupt.published, null);
+	assert.match(put('refused').error, /Rename refused/);
+	for (const fault of ['missing', 'short', 'copied']) assert.match(put(fault).error, /Final verification failed/);
+});
+
+test('replacements and website deployments still detect same-size changes after rename', t => {
+	const put = transfer(t);
+	for (const [scope, replace] of [['media', true], ['frontend', false], ['backend', false], ['config', false], ['branding', false]]) {
+		assert.match(put('changed', scope, replace).error, /Final verification failed/);
+	}
+});
+
 function setup(t) {
 	const fixture = collection(t);
 	const base = join(fixture.root, 'rehearsal');
@@ -64,11 +122,17 @@ test('selected website sections use separate public and private roots, preservin
 	const { paths, scan, base, site, deploy } = setup(t);
 	const parts = ['backend', 'branding', 'config'];
 	const preview = deploy(parts, true);
-	assert.equal(preview.counts.toUpload, 6);
+	assert.equal(preview.counts.toUpload, 9);
 	assert.ok(!existsSync(site));
 	const result = deploy(parts);
 	assert.equal(result.state, 'complete', result.error);
-	assert.equal(result.counts.uploaded, 6);
+	assert.equal(result.counts.uploaded, 9);
+	const secret = readFileSync(join(base, 'photos-test/ChecksumKey.php'), 'utf8').match(/[a-f0-9]{64}/)[0];
+	assert.ok(existsSync(join(base, 'photos-test/ChecksumApi.php')));
+	assert.ok(!existsSync(join(site, 'api/ChecksumKey.php')));
+	assert.ok(!readFileSync(join(site, 'api/checksums.php'), 'utf8').includes(secret));
+	assert.ok(!JSON.stringify([preview, result]).includes(secret));
+	assert.equal(deploy(['backend']).counts.uploaded, 0);
 	assert.ok(existsSync(join(base, 'photos-test/GalleryApi.php')));
 	assert.ok(existsSync(join(site, 'api/list.php')));
 	assert.ok(!existsSync(join(site, 'GalleryApi.php')));
@@ -144,6 +208,8 @@ test('test host accepts the root, custom subfolders and independent private PHP 
 		const job = deploy(['backend']);
 		assert.equal(job.state, 'complete', job.error);
 		const api = readFileSync(join(base, publicRoot, 'api/list.php'), 'utf8');
+		const checksums = readFileSync(join(base, publicRoot, 'api/checksums.php'), 'utf8');
+		assert.ok(checksums.includes("dirname(__DIR__, " + depth + ") . '/" + privateRoot + "'"));
 		assert.ok(api.includes("dirname(__DIR__, " + depth + ") . '/" + privateRoot + "'"));
 		assert.ok(existsSync(join(base, privateRoot, 'GalleryApi.php')));
 	}

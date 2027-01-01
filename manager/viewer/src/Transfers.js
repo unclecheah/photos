@@ -5,7 +5,7 @@ export const websiteJobs = ['check', 'build', 'plan-website', 'deploy'];
 export const transferJobs = ['plan-upload', 'upload', 'verify-remote', 'sync'];
 const sections = [
 	['frontend', 'Viewer', 'Build the gallery and publish its scripts, styles and fonts.'],
-	['backend', 'PHP backend', 'Private directory reader and public listing API.'],
+	['backend', 'PHP backend', 'Gallery listing and signed media checksums. The verification key stays in the private PHP folder.'],
 	['config', 'Viewer settings', 'Runtime layout, navigation and themes.'],
 	['branding', 'Branding', 'Replaceable UC logo and loading icon.']
 ];
@@ -64,7 +64,7 @@ export function mediaActions(target, active) {
 			return `<button class="btn ${key === 'plan-upload' ? 'btn-primary' : 'btn-outline-secondary'}" data-transfer="${key}"
 				${active || (write && !target.publish) ? 'disabled' : ''}>${operations[key]}</button>`;
 		}).join('')}</div>
-		<p>Upload publishes verified outputs and removes obsolete managed copies. Sync scans and generates locally first. <a href="#processing">Local processing →</a></p>
+		<p>Sync scans and generates locally before uploading. Upload retries interrupted files up to five times after other transfers finish. Remote cleanup waits for all uploads to succeed. <a href="#processing">Local processing →</a></p>
 	</section>`;
 }
 
@@ -73,20 +73,30 @@ export function transferReport(job, report) {
 	const c = report?.counts;
 	const rows = report?.transfers ?? [];
 	const target = job.config.target;
-	const actions = rows.map(row => {
-		const state = row.done ? 'Completed' : row.action === 'protected' ? 'Protected' :
+	const issues = rows.filter(row => row.errors?.length || row.held);
+	const rank = row => row.held ? 1 : row.errors?.length ? (row.done ? 2 : 0) : 3;
+	const ordered = issues.length ? [...rows].sort((a, b) => rank(a) - rank(b)) : rows;
+	const actions = ordered.map(row => {
+		const errors = row.errors?.length ?? 0;
+		const state = row.held ? 'Waiting for media' : errors ? (row.done ? 'Recovered' : 'Failed') :
+			row.done ? 'Completed' : row.action === 'protected' ? 'Protected' :
 			row.action === 'unchanged' ? 'Matched' : row.action === 'built' ? 'Built' : 'Pending';
-		return `<tr><td>${escape(row.destination)}</td><td>${escape(row.scope)}</td>
-			<td>${escape(row.action)}</td><td>${state}</td></tr>`;
+		const attempts = errors + (row.done ? 1 : 0);
+		const details = errors ? `<details><summary>${attempts} ${attempts === 1 ? 'attempt' : 'attempts'}</summary>
+			${row.errors.map((error, i) => `<small>${i + 1}. ${escape(error)}</small>`).join('')}</details>` : '';
+		return `<tr class="${errors || row.held ? 'transfer-issue' : ''}"><td>${escape(row.destination)}${details}</td><td>${escape(row.scope)}</td>
+			<td>${escape(row.action)}</td><td>${errors || row.held ? `<span class="badge-state ${row.done ? 'complete' : 'failed'}">${state}</span>` : state}</td></tr>`;
 	}).join('');
 	const totals = c?.uploaded !== undefined ? [['Uploaded', c.uploaded], ['Removed', c.withdrawn], ['Matched', c.matched],
 		['To upload', c.toUpload], ['To remove', c.toRemove], ['Protected', c.blocked]] : [];
+	if (issues.length) totals.push(['Failed', c.failed], ['Thumbnails held', c.held], ['Recovered', c.recovered]);
 	return `<section class="panel results transfer-report">
 		<div class="heading"><div><h2>${operations[job.operation]} <span class="badge-state ${job.state}">${job.state}</span></h2>
 		<small>${time(job.started)} · ${escape(target.host)}</small></div><a href="#history">History</a></div>
 		${job.error ? '<div class="warning">' + escape(job.error) + '</div>' : ''}
 		${report?.message ? '<div class="output-summary">' + escape(report.message) + '</div>' : ''}
 		${totals.length ? '<div class="output-summary"><div>' + totals.map(([label, n]) => '<span>' + label + ' <strong>' + number(n) + '</strong></span>').join('') + '</div></div>' : ''}
+		${issues.length ? `<label class="retry-filter"><input class="form-check-input" type="checkbox" checked> Show only failed, held and recovered files (${number(issues.length)})</label>` : ''}
 		${actions ? '<div class="table-wrap"><table><thead><tr><th>Destination</th><th>Section</th><th>Action</th><th>Status</th></tr></thead><tbody>' + actions + '</tbody></table></div>' : ''}
 	</section>`;
 }

@@ -58,6 +58,11 @@ final class Connection
 		return ($root === Destinations::PUBLIC_ROOT ? $public : $private) . '/' . $file;
 	}
 
+	public function checksumKey(): ChecksumKey
+	{
+		return new ChecksumKey($this->storage, $this->summary()['id']);
+	}
+
 	public function open(): TransferTarget
 	{
 		$summary = $this->summary();
@@ -71,6 +76,12 @@ final class Connection
 		if (isset($options['protectedPassword'])) {
 			$options['credential'] = Credentials::open($options['protectedPassword'], $summary['id']);
 		}
-		return new CurlTarget($options);
+		$key = $this->checksumKey()->read();
+		$site = $summary['site'];
+		$client = null;
+		if ($key && str_contains($site, '.') && filter_var($site, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME)) {
+			$client = new ChecksumClient('https://' . $summary['publicRoot'] . '/api/checksums.php', $key);
+		}
+		return new CurlTarget($options, $client);
 	}
 }
